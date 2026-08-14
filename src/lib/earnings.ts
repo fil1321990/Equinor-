@@ -7,42 +7,53 @@ export function getDailyIncome(
   allUsers: User[],
   allInvestments: Investment[]
 ): number {
-    const durationMs = (investment.startDate && investment.endDate) ? (new Date(investment.endDate).getTime() - new Date(investment.startDate).getTime()) : 0;
+  const durationMs = (investment.startDate && investment.endDate) ? (new Date(investment.endDate).getTime() - new Date(investment.startDate).getTime()) : 0;
   const durationDays = Math.round(durationMs / (1000 * 3600 * 24)) || investment.total_duration_days || 1;
+  
+  let dailyIncome = 0;
 
-  let dailyIncome = investment.fixedDailyReturn != null 
-    ? Number(investment.fixedDailyReturn) * (investment.quantity || 1)
-    : (Number(investment.amount || 0) * (1 + Number(investment.expectedRoi || 0) / 100)) / durationDays;
+  if (investment.fixedDailyReturn != null && Number(investment.fixedDailyReturn) > 0) {
+    dailyIncome = Number(investment.fixedDailyReturn) * (investment.quantity || 1);
+  } else {
+    let roi = Number(investment.expectedRoi || 0);
+    // Sanitize accidental timestamp ROI values (> 10000%)
+    if (roi > 10000 || roi < -100) roi = 12;
+    const totalAmount = Number(investment.amount || 0);
+    dailyIncome = (totalAmount * (1 + roi / 100)) / Math.max(1, durationDays);
+  }
 
   if ((investment.planName || "").toLowerCase() === "vip member exclusive project") {
-    let userLevelName = user ? (VIP_LEVELS[user.vipLevelIndex || 0]?.name || "VIP0") : "VIP0";
-    if (userLevelName === "VIP0") userLevelName = "VIP1"; // Show at least VIP1 rates for preview/UI
-    dailyIncome = (VIP_MEMBER_EXCLUSIVE_TIERS[userLevelName]?.dailyIncome || 0) * (investment.quantity || 1);
+    let effIdx = user ? Math.max(user.vipLevelIndex || 0, 1) : 1;
+    let userLevelName = VIP_LEVELS[effIdx]?.name || "VIP1";
+    
+    const baseDaily = VIP_MEMBER_EXCLUSIVE_TIERS[userLevelName]?.dailyIncome || 280;
+    dailyIncome = baseDaily;
   }
 
   if ((investment.planName || "").toLowerCase() === "vip team exclusive project" && user && investment.id !== "mock") {
     const aLevelSubordinateUids = allUsers
-      .filter((u) => u.referredBy === user.referralCode)
+      .filter((u) => {
+        if (!u.referredBy) return false;
+        const ref = String(u.referredBy).trim();
+        return ref === String(user.referralCode || "").trim() || ref === String(user.id || "").trim() || ref === String(user.phone || "").trim();
+      })
       .map((u) => u.id);
     let subordinateTotalDailyIncome = 0;
-        
+            
     // Calculate total daily income of all A-level subordinates
     const subordinateInvestments = allInvestments.filter(
       (inv) => aLevelSubordinateUids.includes(inv.userId) && inv.status === 'active'
     );
-        
+            
     for (const subInv of subordinateInvestments) {
       const subUser = allUsers.find(u => u.id === subInv.userId);
-      if ((subInv.planName || "").toLowerCase() === "vip team exclusive project") {
-         subordinateTotalDailyIncome += subInv.fixedDailyReturn != null ? subInv.fixedDailyReturn * (subInv.quantity || 1) : (subInv.amount || 0) * (1 + (subInv.expectedRoi || 0) / 100);
-      } else {
-         subordinateTotalDailyIncome += getDailyIncome(subInv, subUser, [], []);
-      }
+      subordinateTotalDailyIncome += getDailyIncome(subInv, subUser, [], []);
     }
     const bonus = subordinateTotalDailyIncome * 0.01;
-    dailyIncome = (investment.fixedDailyReturn != null ? Number(investment.fixedDailyReturn) : 300) + bonus;
+    const baseReturn = investment.fixedDailyReturn != null ? Number(investment.fixedDailyReturn) : 300;
+    dailyIncome = (baseReturn + bonus);
   }
 
-  dailyIncome = Number(dailyIncome.toFixed(2));
+  dailyIncome = Number(Math.max(0, dailyIncome).toFixed(2));
   return dailyIncome;
 }

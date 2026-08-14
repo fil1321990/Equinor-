@@ -1,0 +1,994 @@
+[
+  {
+    "Name": "User_0808",
+    "Code": "172710",
+    "TotalReq": 45900,
+    "Net": 40392,
+    "Team": 16,
+    "Active": 9
+  },
+  {
+    "Name": "User_0805",
+    "Code": "345698",
+    "TotalReq": 35000,
+    "Net": 30800,
+    "Team": 604,
+    "Active": 97
+  },
+  {
+    "Name": "User_0703",
+    "Code": "779293",
+    "TotalReq": 22060,
+    "Net": 19412.8,
+    "Team": 3,
+    "Active": 1
+  },
+  {
+    "Name": "User_9127",
+    "Code": "946137",
+    "TotalReq": 21900,
+    "Net": 19272,
+    "Team": 276,
+    "Active": 67
+  },
+  {
+    "Name": "User_0816",
+    "Code": "913425",
+    "TotalReq": 20000,
+    "Net": 17600,
+    "Team": 70,
+    "Active": 21
+  },
+  {
+    "Name": "User_0911",
+    "Code": "287030",
+    "TotalReq": 19000,
+    "Net": 16720,
+    "Team": 419,
+    "Active": 71
+  },
+  {
+    "Name": "User_8139",
+    "Code": "712466",
+    "TotalReq": 17090,
+    "Net": 15039.2,
+    "Team": 249,
+    "Active": 37
+  },
+  {
+    "Name": "User_0816",
+    "Code": "374711",
+    "TotalReq": 17000,
+    "Net": 14960,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "781294",
+    "TotalReq": 14200,
+    "Net": 12496,
+    "Team": 2,
+    "Active": 1
+  },
+  {
+    "Name": "User_0705",
+    "Code": "309658",
+    "TotalReq": 14150,
+    "Net": 12452,
+    "Team": 27,
+    "Active": 4
+  },
+  {
+    "Name": "User_0803",
+    "Code": "689310",
+    "TotalReq": 14000,
+    "Net": 12320,
+    "Team": 327,
+    "Active": 65
+  },
+  {
+    "Name": "User_8110",
+    "Code": "619659",
+    "TotalReq": 13500,
+    "Net": 11880,
+    "Team": 101,
+    "Active": 17
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "833541",
+    "TotalReq": 13250,
+    "Net": 11660,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0706",
+    "Code": "239665",
+    "TotalReq": 13170,
+    "Net": 11589.6,
+    "Team": 52,
+    "Active": 10
+  },
+  {
+    "Name": "User_0703",
+    "Code": "569699",
+    "TotalReq": 12540,
+    "Net": 11035.2,
+    "Team": 8,
+    "Active": 5
+  },
+  {
+    "Name": "User_0916",
+    "Code": "975190",
+    "TotalReq": 12380,
+    "Net": 10894.4,
+    "Team": 4,
+    "Active": 3
+  },
+  {
+    "Name": "User_0811",
+    "Code": "756387",
+    "TotalReq": 12000,
+    "Net": 10560,
+    "Team": 10,
+    "Active": 0
+  },
+  {
+    "Name": "User_0703",
+    "Code": "644539",
+    "TotalReq": 11590,
+    "Net": 10199.2,
+    "Team": 185,
+    "Active": 36
+  },
+  {
+    "Name": "User_0803",
+    "Code": "676424",
+    "TotalReq": 11400,
+    "Net": 10032,
+    "Team": 97,
+    "Active": 12
+  },
+  {
+    "Name": "User_0906",
+    "Code": "605976",
+    "TotalReq": 11000,
+    "Net": 9680,
+    "Team": 18,
+    "Active": 3
+  },
+  {
+    "Name": "User_8083",
+    "Code": "801954",
+    "TotalReq": 11000,
+    "Net": 9680,
+    "Team": 170,
+    "Active": 1
+  },
+  {
+    "Name": "User_0703",
+    "Code": "536092",
+    "TotalReq": 10750,
+    "Net": 9460,
+    "Team": 2,
+    "Active": 0
+  },
+  {
+    "Name": "User_8022",
+    "Code": "847836",
+    "TotalReq": 10730,
+    "Net": 9442.4,
+    "Team": 7,
+    "Active": 4
+  },
+  {
+    "Name": "User_0806",
+    "Code": "832264",
+    "TotalReq": 10700,
+    "Net": 9416,
+    "Team": 8,
+    "Active": 1
+  },
+  {
+    "Name": "User_0705",
+    "Code": "233199",
+    "TotalReq": 10400,
+    "Net": 9152,
+    "Team": 1,
+    "Active": 0
+  },
+  {
+    "Name": "User_0806",
+    "Code": "690267",
+    "TotalReq": 10310,
+    "Net": 9072.8,
+    "Team": 43,
+    "Active": 2
+  },
+  {
+    "Name": "User_0704",
+    "Code": "593204",
+    "TotalReq": 10200,
+    "Net": 8976,
+    "Team": 30,
+    "Active": 4
+  },
+  {
+    "Name": "User_0816",
+    "Code": "465047",
+    "TotalReq": 10000,
+    "Net": 8800,
+    "Team": 1,
+    "Active": 0
+  },
+  {
+    "Name": "User_0703",
+    "Code": "232893",
+    "TotalReq": 9400,
+    "Net": 8272,
+    "Team": 189,
+    "Active": 48
+  },
+  {
+    "Name": "User_0903",
+    "Code": "875373",
+    "TotalReq": 9200,
+    "Net": 8096,
+    "Team": 4,
+    "Active": 0
+  },
+  {
+    "Name": "User_7066",
+    "Code": "597679",
+    "TotalReq": 9160,
+    "Net": 8060.8,
+    "Team": 13,
+    "Active": 2
+  },
+  {
+    "Name": "User_0706",
+    "Code": "957086",
+    "TotalReq": 9000,
+    "Net": 7920,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "555690",
+    "TotalReq": 9000,
+    "Net": 7920,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0916",
+    "Code": "984072",
+    "TotalReq": 9000,
+    "Net": 7920,
+    "Team": 24,
+    "Active": 1
+  },
+  {
+    "Name": "User_0803",
+    "Code": "251678",
+    "TotalReq": 8750,
+    "Net": 7700,
+    "Team": 38,
+    "Active": 11
+  },
+  {
+    "Name": "User_8146",
+    "Code": "508071",
+    "TotalReq": 8300,
+    "Net": 7304,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "556206",
+    "TotalReq": 8300,
+    "Net": 7304,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "665552",
+    "TotalReq": 8300,
+    "Net": 7304,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0703",
+    "Code": "801931",
+    "TotalReq": 8300,
+    "Net": 7304,
+    "Team": 9,
+    "Active": 1
+  },
+  {
+    "Name": "User_0703",
+    "Code": "833123",
+    "TotalReq": 8000,
+    "Net": 7040,
+    "Team": 4,
+    "Active": 1
+  },
+  {
+    "Name": "User_9034",
+    "Code": "440778",
+    "TotalReq": 8000,
+    "Net": 7040,
+    "Team": 3,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "716821",
+    "TotalReq": 7760,
+    "Net": 6828.8,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_0803",
+    "Code": "752580",
+    "TotalReq": 7690,
+    "Net": 6767.2,
+    "Team": 20,
+    "Active": 9
+  },
+  {
+    "Name": "User_8149",
+    "Code": "317205",
+    "TotalReq": 7660,
+    "Net": 6740.8,
+    "Team": 379,
+    "Active": 45
+  },
+  {
+    "Name": "User_0806",
+    "Code": "923316",
+    "TotalReq": 7500,
+    "Net": 6600,
+    "Team": 21,
+    "Active": 2
+  },
+  {
+    "Name": "User_0806",
+    "Code": "402116",
+    "TotalReq": 7500,
+    "Net": 6600,
+    "Team": 8,
+    "Active": 0
+  },
+  {
+    "Name": "User_0814",
+    "Code": "136672",
+    "TotalReq": 7500,
+    "Net": 6600,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_0703",
+    "Code": "683846",
+    "TotalReq": 7470,
+    "Net": 6573.6,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_7063",
+    "Code": "349017",
+    "TotalReq": 7460,
+    "Net": 6564.8,
+    "Team": 125,
+    "Active": 21
+  },
+  {
+    "Name": "User_0806",
+    "Code": "195201",
+    "TotalReq": 7400,
+    "Net": 6512,
+    "Team": 21,
+    "Active": 2
+  },
+  {
+    "Name": "User_0703",
+    "Code": "361222",
+    "TotalReq": 7400,
+    "Net": 6512,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0904",
+    "Code": "987279",
+    "TotalReq": 7350,
+    "Net": 6468,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_0802",
+    "Code": "719666",
+    "TotalReq": 7350,
+    "Net": 6468,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0805",
+    "Code": "223819",
+    "TotalReq": 7310,
+    "Net": 6432.8,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_9075",
+    "Code": "239007",
+    "TotalReq": 7310,
+    "Net": 6432.8,
+    "Team": 7,
+    "Active": 5
+  },
+  {
+    "Name": "User_0811",
+    "Code": "831443",
+    "TotalReq": 7260,
+    "Net": 6388.8,
+    "Team": 71,
+    "Active": 12
+  },
+  {
+    "Name": "User_0905",
+    "Code": "677231",
+    "TotalReq": 7100,
+    "Net": 6248,
+    "Team": 5,
+    "Active": 1
+  },
+  {
+    "Name": "User_0813",
+    "Code": "806050",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 37,
+    "Active": 5
+  },
+  {
+    "Name": "User_0706",
+    "Code": "160669",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 26,
+    "Active": 3
+  },
+  {
+    "Name": "User_0706",
+    "Code": "916310",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 17,
+    "Active": 2
+  },
+  {
+    "Name": "User_8158",
+    "Code": "290465",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0802",
+    "Code": "354704",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_0803",
+    "Code": "485160",
+    "TotalReq": 7000,
+    "Net": 6160,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0706",
+    "Code": "805809",
+    "TotalReq": 6950,
+    "Net": 6116,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0812",
+    "Code": "177929",
+    "TotalReq": 6900,
+    "Net": 6072,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0901",
+    "Code": "344651",
+    "TotalReq": 6900,
+    "Net": 6072,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0812",
+    "Code": "345720",
+    "TotalReq": 6900,
+    "Net": 6072,
+    "Team": 39,
+    "Active": 6
+  },
+  {
+    "Name": "User_0813",
+    "Code": "110981",
+    "TotalReq": 6800,
+    "Net": 5984,
+    "Team": 39,
+    "Active": 6
+  },
+  {
+    "Name": "User_0816",
+    "Code": "208737",
+    "TotalReq": 6800,
+    "Net": 5984,
+    "Team": 1,
+    "Active": 1
+  },
+  {
+    "Name": "User_0704",
+    "Code": "643515",
+    "TotalReq": 6800,
+    "Net": 5984,
+    "Team": 11,
+    "Active": 1
+  },
+  {
+    "Name": "User_0816",
+    "Code": "103574",
+    "TotalReq": 6750,
+    "Net": 5940,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0816",
+    "Code": "288850",
+    "TotalReq": 6700,
+    "Net": 5896,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0903",
+    "Code": "393101",
+    "TotalReq": 6700,
+    "Net": 5896,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0707",
+    "Code": "224174",
+    "TotalReq": 6700,
+    "Net": 5896,
+    "Team": 10,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "273365",
+    "TotalReq": 6700,
+    "Net": 5896,
+    "Team": 9,
+    "Active": 2
+  },
+  {
+    "Name": "User_9049",
+    "Code": "161481",
+    "TotalReq": 6650,
+    "Net": 5852,
+    "Team": 9,
+    "Active": 4
+  },
+  {
+    "Name": "User_0813",
+    "Code": "476511",
+    "TotalReq": 6600,
+    "Net": 5808,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_8169",
+    "Code": "852831",
+    "TotalReq": 6570,
+    "Net": 5781.6,
+    "Team": 4,
+    "Active": 0
+  },
+  {
+    "Name": "User_8164",
+    "Code": "129006",
+    "TotalReq": 6520,
+    "Net": 5737.6,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0815",
+    "Code": "131297",
+    "TotalReq": 6500,
+    "Net": 5720,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0906",
+    "Code": "473028",
+    "TotalReq": 6500,
+    "Net": 5720,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "702927",
+    "TotalReq": 6500,
+    "Net": 5720,
+    "Team": 4,
+    "Active": 0
+  },
+  {
+    "Name": "User_0810",
+    "Code": "299487",
+    "TotalReq": 6500,
+    "Net": 5720,
+    "Team": 7,
+    "Active": 6
+  },
+  {
+    "Name": "User_0806",
+    "Code": "589578",
+    "TotalReq": 6500,
+    "Net": 5720,
+    "Team": 91,
+    "Active": 7
+  },
+  {
+    "Name": "User_7039",
+    "Code": "591124",
+    "TotalReq": 6480,
+    "Net": 5702.4,
+    "Team": 5,
+    "Active": 0
+  },
+  {
+    "Name": "User_0701",
+    "Code": "105551",
+    "TotalReq": 6470,
+    "Net": 5693.6,
+    "Team": 1,
+    "Active": 0
+  },
+  {
+    "Name": "User_0816",
+    "Code": "387036",
+    "TotalReq": 6460,
+    "Net": 5684.8,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0806",
+    "Code": "320885",
+    "TotalReq": 6450,
+    "Net": 5676,
+    "Team": 1,
+    "Active": 0
+  },
+  {
+    "Name": "User_8034",
+    "Code": "451364",
+    "TotalReq": 6370,
+    "Net": 5605.6,
+    "Team": 6,
+    "Active": 0
+  },
+  {
+    "Name": "User_0706",
+    "Code": "688366",
+    "TotalReq": 6350,
+    "Net": 5588,
+    "Team": 6,
+    "Active": 1
+  },
+  {
+    "Name": "User_0816",
+    "Code": "653539",
+    "TotalReq": 6350,
+    "Net": 5588,
+    "Team": 24,
+    "Active": 2
+  },
+  {
+    "Name": "User_8100",
+    "Code": "525109",
+    "TotalReq": 6350,
+    "Net": 5588,
+    "Team": 7,
+    "Active": 0
+  },
+  {
+    "Name": "User_0808",
+    "Code": "193856",
+    "TotalReq": 6300,
+    "Net": 5544,
+    "Team": 34,
+    "Active": 0
+  },
+  {
+    "Name": "User_7012",
+    "Code": "970620",
+    "TotalReq": 6300,
+    "Net": 5544,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0906",
+    "Code": "455687",
+    "TotalReq": 6270,
+    "Net": 5517.6,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0706",
+    "Code": "305498",
+    "TotalReq": 6250,
+    "Net": 5500,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "359243",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "438562",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "346808",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 3,
+    "Active": 1
+  },
+  {
+    "Name": "User_0704",
+    "Code": "881016",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 5,
+    "Active": 0
+  },
+  {
+    "Name": "User_0813",
+    "Code": "326820",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 2,
+    "Active": 0
+  },
+  {
+    "Name": "User_0802",
+    "Code": "630566",
+    "TotalReq": 6200,
+    "Net": 5456,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0816",
+    "Code": "403084",
+    "TotalReq": 6160,
+    "Net": 5420.8,
+    "Team": 4,
+    "Active": 0
+  },
+  {
+    "Name": "User_0813",
+    "Code": "819921",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 11,
+    "Active": 0
+  },
+  {
+    "Name": "User_0703",
+    "Code": "555747",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "634442",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "Unknown User",
+    "Code": "298996",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 3,
+    "Active": 0
+  },
+  {
+    "Name": "User_0803",
+    "Code": "568925",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 1,
+    "Active": 0
+  },
+  {
+    "Name": "User_0701",
+    "Code": "157965",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 14,
+    "Active": 1
+  },
+  {
+    "Name": "User_0810",
+    "Code": "424496",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0706",
+    "Code": "138963",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0906",
+    "Code": "132361",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 90,
+    "Active": 11
+  },
+  {
+    "Name": "User_0907",
+    "Code": "786111",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 23,
+    "Active": 1
+  },
+  {
+    "Name": "User_0803",
+    "Code": "627405",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0816",
+    "Code": "439823",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 13,
+    "Active": 1
+  },
+  {
+    "Name": "User_0916",
+    "Code": "694269",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 18,
+    "Active": 0
+  },
+  {
+    "Name": "User_0906",
+    "Code": "595689",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 18,
+    "Active": 4
+  },
+  {
+    "Name": "User_0808",
+    "Code": "170507",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0903",
+    "Code": "265273",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 2,
+    "Active": 0
+  },
+  {
+    "Name": "User_7033",
+    "Code": "247293",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 57,
+    "Active": 5
+  },
+  {
+    "Name": "User_7038",
+    "Code": "724260",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 7,
+    "Active": 1
+  },
+  {
+    "Name": "User_0705",
+    "Code": "930013",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0901",
+    "Code": "554987",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  },
+  {
+    "Name": "User_0901",
+    "Code": "727244",
+    "TotalReq": 6000,
+    "Net": 5280,
+    "Team": 0,
+    "Active": 0
+  }
+]

@@ -1,0 +1,1 @@
+sed -i 's/<span className="text-\[#0A0E2E\] text-\[36px\] font-black leading-none mb-6">₦ 0<\/span>/<span className="text-[#0A0E2E] text-[36px] font-black leading-none mb-6">₦ {accruedIncome.toLocaleString()}<\/span>/g' src/App.tsx

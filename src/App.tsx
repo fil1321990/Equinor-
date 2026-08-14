@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 
+import { mutate } from "swr";
 console.log("App.tsx is loading...");
 
 import {
@@ -58,6 +59,7 @@ import {
   Banknote,
   ImagePlus,
   AlertTriangle, AlertCircle,
+  Search, Printer,
 } from "lucide-react";
 import { AppProvider, useAppStore } from "./store";
 import { getDailyIncome } from "./lib/earnings";
@@ -77,10 +79,170 @@ import imgTryAgain from './assets/images/equinor_try_again_1782199215072.jpg';
 import imgInsufficientBalance from './assets/images/equinor_insufficient_balance_1782199228967.jpg';
 
 function formatCurrency(amount: number) {
+  const safeAmount = Math.max(0, isNaN(amount) ? 0 : amount);
   return new Intl.NumberFormat("en-NG", {
     style: "currency",
     currency: "NGN",
-  }).format(amount);
+  }).format(safeAmount);
+}
+
+export function getTeamLevels(user: any, allUsers: any[]) {
+  if (!user) return { levelA: [], levelB: [], levelC: [], allTeam: [] };
+
+  const myCode = String(user.referralCode || '').trim().toLowerCase();
+  const myPhone = String(user.phone || '').trim().toLowerCase();
+  const myId = String(user.id || '').trim().toLowerCase();
+
+  const levelA = allUsers.filter(u => {
+    if (!u.referredBy) return false;
+    const ref = String(u.referredBy).trim().toLowerCase();
+    return (myCode && ref === myCode) || (myPhone && ref === myPhone) || (myId && ref === myId);
+  });
+
+  const levelAKeys = new Set([
+    ...levelA.map(u => String(u.referralCode || '').trim().toLowerCase()),
+    ...levelA.map(u => String(u.phone || '').trim().toLowerCase()),
+    ...levelA.map(u => String(u.id || '').trim().toLowerCase())
+  ].filter(Boolean));
+
+  const levelB = allUsers.filter(u => {
+    if (!u.referredBy) return false;
+    const ref = String(u.referredBy).trim().toLowerCase();
+    return levelAKeys.has(ref) && !levelA.some(a => a.id === u.id);
+  });
+
+  const levelBKeys = new Set([
+    ...levelB.map(u => String(u.referralCode || '').trim().toLowerCase()),
+    ...levelB.map(u => String(u.phone || '').trim().toLowerCase()),
+    ...levelB.map(u => String(u.id || '').trim().toLowerCase())
+  ].filter(Boolean));
+
+  const levelC = allUsers.filter(u => {
+    if (!u.referredBy) return false;
+    const ref = String(u.referredBy).trim().toLowerCase();
+    return levelBKeys.has(ref) && !levelA.some(a => a.id === u.id) && !levelB.some(b => b.id === u.id);
+  });
+
+  return {
+    levelA,
+    levelB,
+    levelC,
+    allTeam: [...levelA, ...levelB, ...levelC]
+  };
+}
+
+const TelegramIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.12.02-1.96 1.25-5.54 3.69-.52.36-1 .53-1.42.52-.47-.01-1.37-.26-2.03-.48-.82-.27-1.47-.42-1.42-.88.03-.24.37-.49 1.02-.75 3.98-1.73 6.64-2.87 7.97-3.44 3.8-1.58 4.59-1.86 5.1-1.87.11 0 .37.03.54.17.14.12.18.28.2.45-.02.07-.01.21-.03.35z"/>
+  </svg>
+);
+
+function shareTxToTelegram(tx: any, userList: any[] = []) {
+  const txUser = userList.find(u => u.id === tx.userId);
+  const formattedAmt = typeof formatCurrency === 'function' ? formatCurrency(tx.amount) : `₦${Number(tx.amount || 0).toLocaleString()}`;
+  const dateStr = new Date(tx.date).toLocaleString(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const userIdStr = txUser?.referralCode || tx.userId || 'N/A';
+  const phoneStr = txUser?.phone || 'N/A';
+  const nameStr = txUser?.name || 'N/A';
+  const statusStr = (tx.status || 'pending').toUpperCase();
+
+  let msg = ``;
+
+  if (tx.type === 'deposit') {
+    const amt = Number(tx.amount || 0);
+    const commA = amt * 0.10;
+    const commB = amt * 0.01;
+    const commC = amt * 0.01;
+    const totalABC = amt * 0.12;
+
+    const fmtA = typeof formatCurrency === 'function' ? formatCurrency(commA) : `₦${commA.toLocaleString()}`;
+    const fmtB = typeof formatCurrency === 'function' ? formatCurrency(commB) : `₦${commB.toLocaleString()}`;
+    const fmtC = typeof formatCurrency === 'function' ? formatCurrency(commC) : `₦${commC.toLocaleString()}`;
+    const fmtTotal = typeof formatCurrency === 'function' ? formatCurrency(totalABC) : `₦${totalABC.toLocaleString()}`;
+
+    let levelAInviter = 'N/A';
+    if (txUser?.referredBy) {
+      const parentUser = userList.find(u => String(u.referralCode) === String(txUser.referredBy));
+      levelAInviter = parentUser ? `${parentUser.phone || parentUser.referralCode}` : txUser.referredBy;
+    }
+
+    msg += `📥 OFFICIAL DEPOSIT RECEIPT & TEAM REWARDS\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `💰 Recharge Amount: ${formattedAmt}\n`;
+    msg += `⚡ Status: ${statusStr}\n`;
+    msg += `📅 Date: ${dateStr}\n`;
+    msg += `👤 User ID: ${userIdStr}\n`;
+    msg += `📱 Phone: ${phoneStr}\n`;
+    if (nameStr !== 'N/A') msg += `🏷️ User Name: ${nameStr}\n`;
+
+    msg += `\n👥 TEAM ABC COMMISSIONS GENERATED:\n`;
+    msg += `• Level A (10% Direct Inviter): ${fmtA}${levelAInviter !== 'N/A' ? ` (Inviter: ${levelAInviter})` : ''}\n`;
+    msg += `• Level B (1% Level 2 Inviter): ${fmtB}\n`;
+    msg += `• Level C (1% Level 3 Inviter): ${fmtC}\n`;
+    msg += `🏆 Total Team Reward: ${fmtTotal}\n`;
+    msg += `\n🌟 Keep inviting new friends to continuously build your Team A, B, and C to earn continuous 10% + 1% + 1% product purchase commissions! 🚀\n`;
+
+    if (tx.bankDetails?.systemBankDetails) {
+      msg += `\n🏦 System Receiving Bank:\n`;
+      msg += `• Bank: ${tx.bankDetails.systemBankDetails.bankName || 'N/A'}\n`;
+      msg += `• Account Name: ${tx.bankDetails.systemBankDetails.accountName || 'N/A'}\n`;
+      msg += `• Account No: ${tx.bankDetails.systemBankDetails.accountNumber || 'N/A'}\n`;
+    }
+    if (tx.bankDetails?.userBankDetails) {
+      msg += `\n💳 User Sender Bank Info:\n`;
+      msg += `• Bank: ${tx.bankDetails.userBankDetails.bankName || 'N/A'}\n`;
+      msg += `• Account Name: ${tx.bankDetails.userBankDetails.accountName || 'N/A'}\n`;
+      msg += `• Account No: ${tx.bankDetails.userBankDetails.accountNumber || 'N/A'}\n`;
+    }
+    if (tx.bankDetails?.reference) {
+      msg += `\n🔖 Payment Ref: ${tx.bankDetails.reference}\n`;
+    }
+  } else {
+    const bankName = tx.bankDetails?.bankName || txUser?.bankDetails?.bankName || 'N/A';
+    const accName = tx.bankDetails?.accountName || txUser?.bankDetails?.accountName || 'N/A';
+    const accNum = tx.bankDetails?.accountNumber || txUser?.bankDetails?.accountNumber || 'N/A';
+
+    const reqAmt = Number(tx.amount || 0);
+    const feeAmt = reqAmt * 0.12;
+    const payoutAmt = reqAmt * 0.88;
+
+    const formattedReq = typeof formatCurrency === 'function' ? formatCurrency(reqAmt) : `₦${reqAmt.toLocaleString()}`;
+    const formattedFee = typeof formatCurrency === 'function' ? formatCurrency(feeAmt) : `₦${feeAmt.toLocaleString()}`;
+    const formattedPayout = typeof formatCurrency === 'function' ? formatCurrency(payoutAmt) : `₦${payoutAmt.toLocaleString()}`;
+
+    msg += `📤 WITHDRAWAL REQUEST DETAILS\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `💵 Requested Amount: ${formattedReq}\n`;
+    msg += `🔻 12% Service Fee: -${formattedFee}\n`;
+    msg += `💰 Net Payout Amount: ${formattedPayout}\n`;
+    msg += `⚡ Status: ${statusStr}\n`;
+    msg += `📅 Date: ${dateStr}\n`;
+    msg += `👤 User ID: ${userIdStr}\n`;
+    msg += `📱 Phone: ${phoneStr}\n`;
+    if (nameStr !== 'N/A') msg += `🏷️ User Name: ${nameStr}\n`;
+
+    msg += `\n🏦 Destination Bank Details:\n`;
+    msg += `• Bank: ${bankName}\n`;
+    msg += `• Account Name: ${accName}\n`;
+    msg += `• Account No: ${accNum}\n`;
+  }
+
+  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent("https://equinor-app-400647524355.europe-west1.run.app")}&text=${encodeURIComponent(msg)}`;
+  window.open(telegramUrl, '_blank');
+}
+
+function getClaimedTasksArray(tasks: any): string[] {
+  if (!tasks) return [];
+  if (Array.isArray(tasks)) return tasks;
+  if (typeof tasks === 'string') {
+    try {
+      const parsed = JSON.parse(tasks);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 const triggerHaptic = () => {
@@ -438,6 +600,454 @@ const getPrizeDrawReward = (productAmount: number) => {
   return possibleOptions[Math.floor(Math.random() * 3) + 14]; // 200 - 300
 };
 
+function ProductOrdersList({
+  userInvestments = [],
+  targetUser,
+  users = [],
+  allInvestments = [],
+  products = [],
+  formatCurrency,
+  isDark = false
+}: {
+  userInvestments: any[];
+  targetUser?: any;
+  users?: any[];
+  allInvestments?: any[];
+  products?: any[];
+  formatCurrency: (val: number) => string;
+  isDark?: boolean;
+}) {
+  if (!userInvestments || userInvestments.length === 0) {
+    return (
+      <div className={`text-[11px] italic py-1.5 text-center ${isDark ? 'text-white/40' : 'text-slate-400'}`}>
+        No product orders found.
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1">
+      {userInvestments.map((inv: any, idx: number) => {
+        const matchingProduct = (products || []).find(
+          (p: any) => (p.name || '').trim().toLowerCase() === (inv.planName || inv.productName || '').trim().toLowerCase()
+        );
+
+        // 1. Daily Income
+        let dailyInc = 0;
+        try {
+          dailyInc = getDailyIncome(inv, targetUser, users || [], allInvestments.length > 0 ? allInvestments : userInvestments);
+        } catch (e) {
+          dailyInc = Number(inv.fixedDailyReturn || inv.dailyReturn || 0);
+        }
+
+        // 2. Cycle (Days)
+        const durationMs = (inv.startDate && inv.endDate) ? (new Date(inv.endDate).getTime() - new Date(inv.startDate).getTime()) : 0;
+        const calcDays = durationMs > 0 ? Math.round(durationMs / (1000 * 3600 * 24)) : 0;
+        const cycleDays = inv.total_duration_days || inv.days || inv.duration || calcDays || matchingProduct?.total_duration_days || matchingProduct?.days || 30;
+
+        // 3. Quota / Quantity
+        const qty = Number(inv.quantity || inv.quota || 1);
+        const maxQ = matchingProduct?.maxQuota || matchingProduct?.max_quota || 0;
+        const quotaDisplay = maxQ > 0 ? `${qty} / Max ${maxQ}` : `${qty}`;
+
+        const now = new Date();
+        const isCompleted = inv.status === "completed" || (inv.endDate && now.getTime() >= new Date(inv.endDate).getTime());
+
+        return (
+          <div
+            key={inv.id || idx}
+            className={`p-2.5 rounded-xl border flex flex-col gap-1.5 text-[11px] ${
+              isDark
+                ? 'bg-white/5 border-white/10 text-white'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xs'
+            }`}
+          >
+            <div className="flex justify-between items-center">
+              <div className="font-bold text-[12px] flex items-center gap-1.5 truncate">
+                <span className="text-[#7B2FFF]">📦</span>
+                <span className="truncate">{inv.planName || inv.productName || 'Product Order'}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded ${
+                  isCompleted 
+                    ? (isDark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600 border border-slate-200')
+                    : (isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700 border border-emerald-200')
+                }`}>
+                  {isCompleted ? 'Completed' : 'Active'}
+                </span>
+                <div className={`font-extrabold px-2 py-0.5 rounded text-[11px] ${
+                  isDark ? 'bg-white/10 text-emerald-400 border border-white/10' : 'bg-slate-100 text-slate-900 border border-slate-200'
+                }`}>
+                  {formatCurrency(Number(inv.amount || 0))}
+                </div>
+              </div>
+            </div>
+
+            <div className={`grid grid-cols-3 gap-1.5 p-2 rounded-lg text-[10px] ${
+              isDark ? 'bg-black/20 border border-white/5' : 'bg-slate-50 border border-slate-100'
+            }`}>
+              <div className="flex flex-col">
+                <span className={`font-medium uppercase text-[9px] ${isDark ? 'text-white/50' : 'text-slate-400'}`}>
+                  Daily Income
+                </span>
+                <span className="font-extrabold text-emerald-500 text-[11px] truncate">
+                  {formatCurrency(dailyInc)}
+                </span>
+              </div>
+
+              <div className="flex flex-col">
+                <span className={`font-medium uppercase text-[9px] ${isDark ? 'text-white/50' : 'text-slate-400'}`}>
+                  Cycle
+                </span>
+                <span className={`font-bold text-[11px] ${isDark ? 'text-white/90' : 'text-slate-800'}`}>
+                  {cycleDays} Days
+                </span>
+              </div>
+
+              <div className="flex flex-col">
+                <span className={`font-medium uppercase text-[9px] ${isDark ? 'text-white/50' : 'text-slate-400'}`}>
+                  Quota
+                </span>
+                <span className={`font-bold text-[11px] ${isDark ? 'text-purple-300' : 'text-purple-700'}`}>
+                  {quotaDisplay}
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function UserAccountHistoryCardSection({
+  txUserId,
+  users = [],
+  investments = [],
+  commissions = [],
+  transactions = [],
+  products = [],
+  formatCurrency,
+}: {
+  txUserId: string;
+  users: any[];
+  investments: any[];
+  commissions: any[];
+  transactions: any[];
+  products?: any[];
+  formatCurrency: (amount: number) => string;
+}) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  const targetUser = useMemo(() => {
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      const found = users.find(
+        (u) =>
+          u.referralCode?.toLowerCase().includes(q) ||
+          u.phone?.toLowerCase().includes(q) ||
+          u.id?.toLowerCase().includes(q) ||
+          u.name?.toLowerCase().includes(q)
+      );
+      if (found) return found;
+    }
+    return (
+      users.find((u) => u.id === txUserId || u.referralCode === txUserId) || {
+        id: txUserId,
+        referralCode: txUserId,
+        phone: "N/A",
+        balance: 0,
+      }
+    );
+  }, [searchQuery, txUserId, users]);
+
+  const userBal = targetUser.balance || 0;
+  const userRefCode = targetUser.referralCode || targetUser.id || "N/A";
+  const userInviter = targetUser.referredBy || "None";
+  const userInvitesCount = users.filter(
+    (u) => u.referredBy === targetUser.referralCode
+  ).length;
+  const userRefEarnings = targetUser.referralEarnings || 0;
+  const userCommissions = commissions
+    .filter((c) => c.userId === targetUser.id)
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+  const userAllProducts = investments.filter(
+    (inv) => inv.userId === targetUser.id
+  );
+  const userActiveProducts = userAllProducts.filter(
+    (inv) =>
+      (inv.status === "active" || inv.status === "approved" || !inv.status) &&
+      (!inv.endDate || new Date(inv.endDate).getTime() > Date.now())
+  );
+  const totalInvested = userAllProducts.reduce(
+    (sum, inv) => sum + (Number(inv.amount) || 0),
+    0
+  );
+
+  const userApprovedDeposits = transactions
+    .filter(
+      (t) =>
+        t.userId === targetUser.id &&
+        t.type === "deposit" &&
+        t.status === "approved"
+    )
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+  const userApprovedWithdrawals = transactions
+    .filter(
+      (t) =>
+        t.userId === targetUser.id &&
+        t.type === "withdrawal" &&
+        t.status === "approved"
+    )
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+  const userPendingRequestsCount = transactions.filter(
+    (t) => t.userId === targetUser.id && t.status === "pending"
+  ).length;
+
+  return (
+    <div className="mt-2.5 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden text-xs text-slate-800 shadow-sm">
+      <div
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="bg-slate-100/90 px-3 py-2 flex justify-between items-center cursor-pointer hover:bg-slate-200/80 transition-colors border-b border-slate-200 select-none"
+      >
+        <div className="flex items-center gap-1.5 font-bold text-slate-800">
+          <Search className="w-3.5 h-3.5 text-[#7B2FFF]" />
+          <span>User Account Search & History</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] bg-[#7B2FFF]/10 text-[#7B2FFF] px-2 py-0.5 rounded-full font-bold">
+            {targetUser.phone || userRefCode}
+          </span>
+          <span className="text-slate-400 font-bold">{isExpanded ? "▲" : "▼"}</span>
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="p-3 flex flex-col gap-2.5 bg-white">
+          <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 focus-within:border-[#7B2FFF] focus-within:ring-1 focus-within:ring-[#7B2FFF]/20 transition-all">
+            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search User ID or Phone Number..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-transparent text-slate-800 text-xs outline-none placeholder:text-slate-400"
+            />
+            {searchQuery && (
+              <button type="button"
+                onClick={() => setSearchQuery("")}
+                className="text-slate-400 hover:text-slate-600 font-bold px-1"
+                title="Reset search"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {searchQuery && (
+            <div className="text-[11px] text-purple-700 bg-purple-50 p-2 rounded-lg border border-purple-100 flex justify-between items-center">
+              <span>Viewing user: <strong>{targetUser.name || targetUser.phone || targetUser.referralCode}</strong></span>
+              <button type="button" onClick={() => setSearchQuery("")} className="underline text-[#7B2FFF] font-bold ml-2">Reset</button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 bg-slate-50/70 p-2 rounded-lg border border-slate-100 text-slate-700">
+            <div>
+              <span className="text-slate-400 text-[10px] block uppercase font-medium">User Name</span>
+              <strong className="text-slate-900 font-bold">{targetUser.name || "N/A"}</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[10px] block uppercase font-medium">Phone Number</span>
+              <strong className="text-slate-900 font-bold">{targetUser.phone || "N/A"}</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[10px] block uppercase font-medium">User ID (Ref Code)</span>
+              <strong className="font-mono text-[#7B2FFF] font-bold">{userRefCode}</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[10px] block uppercase font-medium">Inviter Code</span>
+              <strong className="font-mono text-slate-700 font-bold">{userInviter}</strong>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="bg-emerald-50 border border-emerald-100 p-2 rounded-lg flex flex-col">
+              <span className="text-[10px] text-emerald-600 font-bold uppercase">Balance</span>
+              <span className="text-sm font-extrabold text-emerald-700 mt-0.5">{formatCurrency(userBal)}</span>
+            </div>
+
+            <div className="bg-purple-50 border border-purple-100 p-2 rounded-lg flex flex-col">
+              <span className="text-[10px] text-purple-600 font-bold uppercase">Referrals</span>
+              <span className="text-xs font-bold text-purple-900 mt-0.5">{userInvitesCount} Members</span>
+              <span className="text-[10px] text-purple-600">Earned: {formatCurrency(userRefEarnings)}</span>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-100 p-2 rounded-lg flex flex-col">
+              <span className="text-[10px] text-blue-600 font-bold uppercase">Commissions</span>
+              <span className="text-xs font-bold text-blue-900 mt-0.5">{formatCurrency(userCommissions)}</span>
+              <span className="text-[10px] text-blue-500">Total Earned</span>
+            </div>
+
+            <div className="bg-amber-50 border border-amber-100 p-2 rounded-lg flex flex-col">
+              <span className="text-[10px] text-amber-700 font-bold uppercase">Product Orders</span>
+              <span className="text-xs font-bold text-amber-900 mt-0.5">{userAllProducts.length} Total ({userActiveProducts.length} Active)</span>
+              <span className="text-[10px] text-amber-700">Value: {formatCurrency(totalInvested)}</span>
+            </div>
+          </div>
+
+          <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div className="font-bold text-slate-700 text-[11px] mb-2 flex justify-between items-center">
+              <span>📦 Product Orders ({userAllProducts.length})</span>
+              <span className="text-[10px] text-slate-500 font-normal">Invested: {formatCurrency(totalInvested)}</span>
+            </div>
+            <ProductOrdersList
+              userInvestments={userAllProducts}
+              targetUser={targetUser}
+              users={users}
+              allInvestments={investments}
+              products={products}
+              formatCurrency={formatCurrency}
+              isDark={false}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="bg-cyan-50 p-2 rounded-lg border border-cyan-100 flex justify-between items-center">
+              <span className="text-cyan-700 font-medium">Approved Deposits:</span>
+              <strong className="text-cyan-900 font-bold">{formatCurrency(userApprovedDeposits)}</strong>
+            </div>
+            <div className="bg-pink-50 p-2 rounded-lg border border-pink-100 flex justify-between items-center">
+              <span className="text-pink-700 font-medium">Approved Withdrawals:</span>
+              <strong className="text-pink-900 font-bold">{formatCurrency(userApprovedWithdrawals)}</strong>
+            </div>
+          </div>
+
+          {userPendingRequestsCount > 0 && (
+            <div className="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-1 rounded-lg border border-amber-200 font-medium flex items-center justify-between">
+              <span>⚠️ Pending Requests for this user:</span>
+              <strong className="font-bold">{userPendingRequestsCount} pending</strong>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const checkVipActivationEligibility = (
+  user: any,
+  allUsers: any[],
+  allInvestments: any[],
+  allTransactions: any[],
+  allProducts: any[],
+  planName: string,
+  planType: string
+) => {
+  if (!user) return { allowed: false, message: "Please log in to continue." };
+
+  const planNameLower = (planName || "").toLowerCase().trim();
+  const isVipProduct =
+    planType === "vip" ||
+    planNameLower.includes("vip") ||
+    planNameLower.includes("eq equity exchange project");
+
+  if (!isVipProduct) {
+    return { allowed: true };
+  }
+
+  // Calculate active direct referrals for VIP upgrade requirement
+  const activeReferralsCount = allUsers.filter((u) =>
+    u.referredBy === user.referralCode &&
+    (allInvestments.some(
+      (inv) =>
+        inv.userId === u.id &&
+        inv.status === "active" &&
+        getCountsForVip(
+          allProducts.find(
+            (p) => (p.name || "").trim().toLowerCase() === (inv.planName || "").trim().toLowerCase()
+          ) || {}
+        )
+    ) ||
+      allTransactions.some(
+        (t) => t.userId === u.id && t.type === "deposit" && t.status === "approved"
+      ))
+  ).length;
+
+  // Determine earned VIP level from referral rules
+  let earnedVipLevel = 0;
+  for (let i = VIP_LEVELS.length - 1; i >= 0; i--) {
+    if (activeReferralsCount >= VIP_LEVELS[i].requiredTotal) {
+      earnedVipLevel = i;
+      break;
+    }
+  }
+
+  const currentDbVip = user.vipLevelIndex || 0;
+  const effectiveVipLevel = Math.max(currentDbVip, earnedVipLevel);
+
+  // Determine required VIP level for this VIP product
+  let requiredVipIndex = 1; // Default requirement for VIP projects is VIP1 (3 active referrals)
+  if (planNameLower === "vip team exclusive project") {
+    requiredVipIndex = 9; // VIP9 required
+  } else {
+    const vipMatch = planNameLower.match(/vip\s*(\d+)/i);
+    if (vipMatch) {
+      const levelNum = parseInt(vipMatch[1], 10);
+      if (!isNaN(levelNum) && levelNum >= 0 && levelNum < VIP_LEVELS.length) {
+        requiredVipIndex = levelNum;
+      }
+    }
+  }
+
+  const requiredActiveReferrals = VIP_LEVELS[requiredVipIndex]?.requiredTotal || 3;
+
+  if (effectiveVipLevel < requiredVipIndex) {
+    if (planNameLower === "vip member exclusive project") {
+      return {
+        allowed: false,
+        earnedVipLevel,
+        effectiveVipLevel,
+        message: `You must meet the VIP upgrade requirements (at least ${requiredActiveReferrals} active referrals for VIP${requiredVipIndex}) to activate the VIP Member Exclusive Project.`,
+      };
+    } else if (planNameLower === "vip team exclusive project") {
+      return {
+        allowed: false,
+        earnedVipLevel,
+        effectiveVipLevel,
+        message: `You must meet the VIP upgrade requirements (at least ${requiredActiveReferrals} active referrals for VIP${requiredVipIndex}) to activate the VIP Team Exclusive Project.`,
+      };
+    } else {
+      return {
+        allowed: false,
+        earnedVipLevel,
+        effectiveVipLevel,
+        message: `You must meet the VIP upgrade requirements (at least ${requiredActiveReferrals} active referrals for VIP${requiredVipIndex}) to activate VIP projects.`,
+      };
+    }
+  }
+
+  if (planNameLower === "vip team exclusive project") {
+    if (activeReferralsCount < 10) {
+      return {
+        allowed: false,
+        earnedVipLevel,
+        effectiveVipLevel,
+        message: "You need at least 10 active direct team members to purchase the VIP Team Exclusive Project.",
+      };
+    }
+  }
+
+  return {
+    allowed: true,
+    earnedVipLevel,
+    effectiveVipLevel,
+  };
+};
+
 function MainApp() {
   const {
     currentUser,
@@ -482,8 +1092,11 @@ function MainApp() {
     removeCarouselImage,
     addBalance,
     claimTask,
+    claimRedemptionCode,
     adminResetUserPassword,
     adminUpdateUserBalance,
+    adminUpdateUserVipLevel,
+    adminDeleteInvestment,
     managerLink,
     groupLink,
     updateContactLinks,
@@ -511,14 +1124,37 @@ function MainApp() {
 
   const prizeDrawOpportunities = useMemo(() => {
     if (!currentUser) return [];
-    const claimed = currentUser.claimedTasks || [];
-    return investments.filter(
-      (inv) => inv.userId === currentUser.id && !claimed.includes(`prize_draw_${inv.id}`)
-    );
-  }, [currentUser, investments]);
+    const claimed = getClaimedTasksArray(currentUser.claimedTasks);
+    
+    const opps = [];
+    
+    // 1. User's own investments
+    investments.forEach(inv => {
+      if (inv.userId === currentUser.id && !claimed.includes(`prize_draw_${inv.id}`)) {
+        opps.push(inv);
+      }
+    });
+
+    // 2. Level A members first investment
+    if (currentUser.referralCode) {
+       const levelAMembers = users.filter(u => String(u.referredBy) === String(currentUser.referralCode));
+       levelAMembers.forEach(levelAUser => {
+          const firstInvestment = investments.find(inv => inv.userId === levelAUser.id);
+          if (firstInvestment && !claimed.includes(`prize_draw_ref_${levelAUser.id}`)) {
+             opps.push({
+                id: `ref_${levelAUser.id}`,
+                amount: firstInvestment.amount,
+             });
+          }
+       });
+    }
+
+    return opps;
+  }, [currentUser, investments, users]);
 
   useEffect(() => {
-    if (currentUser?.disabled || currentUser?.role === 'disabled') {
+    const isCurrUserDisabled = currentUser?.disabled === false ? false : (currentUser?.disabled || currentUser?.role === 'disabled');
+    if (isCurrUserDisabled) {
       triggerVisualNotification("alert", "Notice", "Your account has been disabled. Please contact support.");
       logout();
     }
@@ -541,6 +1177,7 @@ function MainApp() {
   const [stagedCollections, setStagedCollections] = useState<string[]>([]);
   const [stagedInvId, setStagedInvId] = useState<string | null>(null);
   const [stagedPayoutAmount, setStagedPayoutAmount] = useState<number>(0);
+  const [selectedReceiptTx, setSelectedReceiptTx] = useState<any | null>(null);
   const [orderTab, setOrderTab] = useState<"general" | "vip" | "special" | "expired">("general");
   const [productTab, setProductTab] = useState<"general" | "vip" | "special">("general");
   const [activeTeamTab, setActiveTeamTab] = useState<"A" | "B" | "C">("A");
@@ -591,15 +1228,19 @@ function MainApp() {
     }
   }, [activeTab, orderTab]);
 
+
+
   const [tick, setTick] = useState(0);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
+  const [adminChatUserContext, setAdminChatUserContext] = useState<string | null>(null);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
   
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [isScrolledToBottom, setIsScrolledToBottom] = useState(true);
 
-  const [adminLastReadTimestamp, setAdminLastReadTimestamp] = useState<number>(() => {
-    try { return parseInt(localStorage.getItem('adminLastReadTimestamp') || '0', 10); } catch { return 0; }
+  const [adminReadTimestamps, setAdminReadTimestamps] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem('adminReadTimestamps') || '{}'); } catch { return {}; }
   });
   const [userLastReadTimestamp, setUserLastReadTimestamp] = useState<number>(() => {
     try { return parseInt(localStorage.getItem('userLastReadTimestamp') || '0', 10); } catch { return 0; }
@@ -615,23 +1256,28 @@ function MainApp() {
      if (isChatOpen) {
         const now = Date.now();
         if (currentUser?.role === 'admin') {
-           setAdminLastReadTimestamp(now);
-           localStorage.setItem('adminLastReadTimestamp', now.toString());
+           if (adminChatUserContext) {
+               setAdminReadTimestamps(prev => {
+                   const updated = { ...prev, [adminChatUserContext]: now };
+                   localStorage.setItem('adminReadTimestamps', JSON.stringify(updated));
+                   return updated;
+               });
+           }
         } else {
            setUserLastReadTimestamp(now);
            localStorage.setItem('userLastReadTimestamp', now.toString());
         }
      }
-  }, [isChatOpen, chatMessages.length, currentUser]);
+  }, [isChatOpen, chatMessages.length, currentUser, adminChatUserContext]);
 
   const unreadChatCount = useMemo(() => {
       if (!currentUser) return 0;
       if (currentUser.role === 'admin') {
-          return chatMessages.filter(m => !m.receiverId && m.senderId !== currentUser.id && new Date(m.timestamp).getTime() > adminLastReadTimestamp).length;
+          return chatMessages.filter(m => !m.receiverId && m.senderId !== currentUser.id && new Date(m.timestamp).getTime() > (adminReadTimestamps[m.senderId] || 0)).length;
       } else {
           return chatMessages.filter(m => m.receiverId === currentUser.id && new Date(m.timestamp).getTime() > userLastReadTimestamp).length;
       }
-  }, [chatMessages, currentUser, adminLastReadTimestamp, userLastReadTimestamp]);
+  }, [chatMessages, currentUser, adminReadTimestamps, userLastReadTimestamp]);
 
   useEffect(() => {
     if (isChatOpen && chatScrollRef.current && isScrolledToBottom) {
@@ -644,9 +1290,8 @@ function MainApp() {
      setIsScrolledToBottom(scrollHeight - scrollTop - clientHeight < 50);
   };
   const [isUploadingChatImg, setIsUploadingChatImg] = useState(false);
-  const [adminChatUserContext, setAdminChatUserContext] = useState<string | null>(null);
   const [viewImage, setViewImage] = useState<string | null>(null);
-  const [adminSubTab, setAdminSubTab] = useState<"general" | "top" | "transactions" | "stats">("general");
+  const [adminSubTab, setAdminSubTab] = useState<"general" | "top" | "transactions" | "stats" | "users">("general");
   const [txPeriod, setTxPeriod] = useState<"all" | "weekly" | "monthly">("all");
   const [statsPeriod, setStatsPeriod] = useState<"all" | "this_week" | "last_week" | "last_month">("all");
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
@@ -682,16 +1327,27 @@ function MainApp() {
     const interval = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(interval);
   }, []);
-  const [activeModal, setActiveModal] = useState<null | "deposit" | "withdraw" | "acceptJoy" | "bankDetails" | "about" | "convidar" | "levelUp" | "setup" | "setupPhone" | "setupPassword" | "setupAlertThreshold" | "addProduct" | "editProduct" | "fundingDetails" | "commissionRecord" | "incomeRecord" | "redemptionCode" | "redemptionReward" | "purchaseSuccess" | "contact" | "equinorConfirm" | "buyProduct" | "sysAnnouncement" | "download" | "addDepositAccount" | "depositCheckout" | "successAnimated" | "visualNotification">(
-    null,
-  );
+  const [activeModalState, setActiveModalState] = useState<any>(() => {
+    try {
+      const saved = sessionStorage.getItem('activeModal');
+      return saved ? saved : null;
+    } catch(e) { return null; }
+  });
+  const activeModal = activeModalState;
+  const setActiveModal = (v: any) => {
+    setActiveModalState(v);
+    try {
+      if (v) sessionStorage.setItem('activeModal', v);
+      else sessionStorage.removeItem('activeModal');
+    } catch(e) {}
+  };
   
   type VisualNotificationType = 'purchase_success' | 'reward_unlocked' | 'you_won' | 'try_again' | 'insufficient_balance' | 'alert';
   const [showVisualNotification, setShowVisualNotification] = useState(false);
-  const [notificationData, setNotificationData] = useState<{type: VisualNotificationType, title: string, subtitle: string, amount?: number}>({ type: 'purchase_success', title: '', subtitle: '' });
+  const [notificationData, setNotificationData] = useState<{type: VisualNotificationType, title: string, subtitle: string, amount?: number, orderCategory?: "general"|"vip"|"special"}>({ type: 'purchase_success', title: '', subtitle: '' });
 
-  const triggerVisualNotification = (type: VisualNotificationType, title: string, subtitle: string, amount?: number) => {
-    setNotificationData({ type, title, subtitle, amount });
+  const triggerVisualNotification = (type: VisualNotificationType, title: string, subtitle: string, amount?: number, orderCategory?: "general"|"vip"|"special") => {
+    setNotificationData({ type, title, subtitle, amount, orderCategory });
     setShowVisualNotification(true);
     if (type === 'purchase_success' || type === 'reward_unlocked' || type === 'you_won') {
        playNotificationSound('success');
@@ -743,7 +1399,7 @@ function MainApp() {
     if (prevBalanceRef.current !== undefined && currentUser.balanceAlertThreshold !== undefined) {
       if (prevBalanceRef.current >= currentUser.balanceAlertThreshold && currentUser.balance < currentUser.balanceAlertThreshold) {
         // Balance dropped below threshold!
-        setToastMessage(`Alert: Your balance has dropped below ₦${currentUser.balanceAlertThreshold.toLocaleString()}!`);
+        setToastMessage(`Alert: Your balance has dropped below ₦${Number(currentUser.balanceAlertThreshold || 0).toLocaleString()}!`);
         setTimeout(() => setToastMessage(null), 3000);
       }
     }
@@ -804,18 +1460,35 @@ function MainApp() {
   const [selectedProductToBuy, setSelectedProductToBuy] = useState<any | null>(null);
   const [buyingQuantity, setBuyingQuantity] = useState("1");
   const [localAnnouncement, setLocalAnnouncement] = useState(announcement || "");
+  useEffect(() => {
+    if (announcement !== null && announcement !== undefined) {
+      setLocalAnnouncement(announcement);
+    }
+  }, [announcement]);
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
   const [fundingTab, setFundingTab] = useState<"all" | "deposit" | "withdrawal">("all");
   const [txSearch, setTxSearch] = useState("");
+  const [adminPendingSearch, setAdminPendingSearch] = useState("");
+  const [adminTxRecordSearch, setAdminTxRecordSearch] = useState("");
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userFilterVipLevel, setUserFilterVipLevel] = useState<string>("all");
   const [userFilterHasActiveInvestments, setUserFilterHasActiveInvestments] = useState<string>("all");
   const [userFilterRegisteredAfter, setUserFilterRegisteredAfter] = useState("");
   const [userFilterRegisteredBefore, setUserFilterRegisteredBefore] = useState("");
   const [showUserFilters, setShowUserFilters] = useState(false);
-  const [txFilterStatus, setTxFilterStatus] = useState<"all" | "pending" | "completed" | "failed">("all");
+  const [txFilterStatus, setTxFilterStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [txFilterDate, setTxFilterDate] = useState<"all" | "today" | "week" | "month">("all");
-  const [depositAmount, setDepositAmount] = useState("");
+  const [depositAmountState, setDepositAmountState] = useState<string>(() => {
+    try { return sessionStorage.getItem('depositAmount') || ""; } catch(e) { return ""; }
+  });
+  const depositAmount = depositAmountState;
+  const setDepositAmount = (v: string) => {
+    setDepositAmountState(v);
+    try {
+      if (v) sessionStorage.setItem('depositAmount', v);
+      else sessionStorage.removeItem('depositAmount');
+    } catch(e) {}
+  };
   const [depositMethod, setDepositMethod] = useState<"ngn" | "usdt">("ngn");
   const [depositReference, setDepositReference] = useState("");
   const [equinorInputAmount, setEquinorInputAmount] = useState("");
@@ -831,7 +1504,7 @@ function MainApp() {
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [bankName, setBankName] = useState("");
   const [accountNum, setAccountNum] = useState("");
-  const validRedemptionCodes = useMemo(() => {
+  const allRedemptionCodes = useMemo(() => {
     return products
       .filter(p => p.type === 'redemption_code')
       .map(p => {
@@ -841,19 +1514,28 @@ function MainApp() {
           id: p.id,
           code: p.name,
           amount: p.min,
-          minClaims: p.days,
+          minClaims: p.days || 1,
           maxClaims: p.maxQuota || 1,
-          validityMinutes: p.tPlusDays || 60,
+          validityMinutes: p.tPlusDays !== undefined ? p.tPlusDays : 1440,
           claimedBy,
           createdAt: p.roi
         };
-      })
-      .filter(c => Date.now() <= c.createdAt + (c.validityMinutes * 60 * 1000) && c.claimedBy.length < c.maxClaims);
+      });
   }, [products, tick]);
+
+  const validRedemptionCodes = useMemo(() => {
+    return allRedemptionCodes.filter(c => {
+      const isExpired = c.validityMinutes > 0 && Date.now() > c.createdAt + (c.validityMinutes * 60 * 1000);
+      const isMaxedOut = c.claimedBy.length >= c.maxClaims;
+      return !isExpired && !isMaxedOut;
+    });
+  }, [allRedemptionCodes]);
+
+  const [customRedemptionCode, setCustomRedemptionCode] = useState("");
   const [newRedemptionAmount, setNewRedemptionAmount] = useState("");
   const [newRedemptionMin, setNewRedemptionMin] = useState("1");
   const [newRedemptionMax, setNewRedemptionMax] = useState("1");
-  const [newRedemptionValidity, setNewRedemptionValidity] = useState("60");
+  const [newRedemptionValidity, setNewRedemptionValidity] = useState("1440");
   const [adminGeneratedCode, setAdminGeneratedCode] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentProcessingState, setPaymentProcessingState] = useState<{ step: number, message: string } | null>(null);
@@ -889,15 +1571,35 @@ function MainApp() {
   const [newDepositAccountBank, setNewDepositAccountBank] = useState("Opay");
   const [newDepositAccountName, setNewDepositAccountName] = useState("");
   const [newDepositAccountNumber, setNewDepositAccountNumber] = useState("");
-  const [depositCheckoutTimer, setDepositCheckoutTimer] = useState(1800);
-  useEffect(() => {
-    if (depositCheckoutTimer > 0 && activeModal === "depositCheckout") {
-      const timer = setTimeout(() => setDepositCheckoutTimer(t => t - 1), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [depositCheckoutTimer, activeModal]);
+  const [depositCheckoutTimerState, setDepositCheckoutTimerState] = useState<number>(() => {
+    try { 
+      const saved = sessionStorage.getItem('depositCheckoutTimer');
+      return saved ? parseInt(saved) : 1800;
+    } catch(e) { return 1800; }
+  });
+  const depositCheckoutTimer = depositCheckoutTimerState;
+  const setDepositCheckoutTimer = (v: any) => {
+    setDepositCheckoutTimerState(prev => {
+      const newVal = typeof v === 'function' ? v(prev) : v;
+      try { sessionStorage.setItem('depositCheckoutTimer', newVal.toString()); } catch(e) {}
+      return newVal;
+    });
+  };
   const [depositCheckoutAccountIndex, setDepositCheckoutAccountIndex] = useState(0);
-  const [depositCheckoutStep, setDepositCheckoutStep] = useState<1|2|3>(1);
+  const [depositCheckoutStepState, setDepositCheckoutStepState] = useState<1|2|3>(() => {
+    try { 
+      const saved = sessionStorage.getItem('depositCheckoutStep');
+      return saved ? parseInt(saved) as 1|2|3 : 1;
+    } catch(e) { return 1; }
+  });
+  const depositCheckoutStep = depositCheckoutStepState;
+  const setDepositCheckoutStep = (v: any) => {
+    setDepositCheckoutStepState(prev => {
+      const newVal = typeof v === 'function' ? v(prev) : v;
+      try { sessionStorage.setItem('depositCheckoutStep', newVal.toString()); } catch(e) {}
+      return newVal;
+    });
+  };
   const [isLoadingProductTypes, setIsLoadingProductTypes] = useState(false);
   const [isProcessingProduct, setIsProcessingProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
@@ -950,7 +1652,7 @@ function MainApp() {
     const params = new URLSearchParams(window.location.search);
     return { phone: '', code: '', password: '', confirmParams: '', invitationCode: params.get('ref') || '', agreed: false };
   });
-  const referralLink = `${window.location.origin}/register?ref=${currentUser?.referralCode}`;
+  const referralLink = `https://equinor-app-400647524355.europe-west1.run.app/register?ref=${currentUser?.referralCode}`;
 
   // Removed auto-login effect to allow logout
   // useEffect(() => {
@@ -1007,16 +1709,17 @@ function MainApp() {
   const getCheckinTaskId = (day: number) => `checkin_${YEAR}-${String(MONTH + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const getBonusTaskId = (days: number) => `bonus_${YEAR}-${String(MONTH + 1).padStart(2, '0')}-${days}`;
 
+  const userClaimedList = useMemo(() => getClaimedTasksArray(currentUser?.claimedTasks), [currentUser?.claimedTasks]);
+
   const checkedDays = useMemo(() => {
     const set = new Set<number>();
-    if (!currentUser?.claimedTasks) return set;
     for (let i = 1; i <= Math.min(today, daysInMonth); i++) {
-      if (currentUser.claimedTasks.includes(getCheckinTaskId(i))) {
+      if (userClaimedList.includes(getCheckinTaskId(i))) {
         set.add(i);
       }
     }
     return set;
-  }, [currentUser?.claimedTasks, YEAR, MONTH, today, daysInMonth]);
+  }, [userClaimedList, YEAR, MONTH, today, daysInMonth]);
 
   const continuousStreak = useMemo(() => {
     let streak = 0;
@@ -1034,12 +1737,11 @@ function MainApp() {
 
   const earnedBonuses = useMemo(() => {
     const bonuses: number[] = [];
-    if (!currentUser?.claimedTasks) return bonuses;
-    if (currentUser.claimedTasks.includes(getBonusTaskId(7))) bonuses.push(7);
-    if (currentUser.claimedTasks.includes(getBonusTaskId(15))) bonuses.push(15);
-    if (currentUser.claimedTasks.includes(getBonusTaskId(30))) bonuses.push(30);
+    if (userClaimedList.includes(getBonusTaskId(7))) bonuses.push(7);
+    if (userClaimedList.includes(getBonusTaskId(15))) bonuses.push(15);
+    if (userClaimedList.includes(getBonusTaskId(30))) bonuses.push(30);
     return bonuses;
-  }, [currentUser?.claimedTasks, YEAR, MONTH]);
+  }, [userClaimedList, YEAR, MONTH]);
 
   const totalEarnings = useMemo(() => {
     let earn = 0;
@@ -1048,6 +1750,26 @@ function MainApp() {
   }, [earnedBonuses]);
 
   const isCheckedInToday = checkedDays.has(today);
+
+  // Auto-reconcile streak bonuses if user hits 7, 15, or 30 days continuous check-in
+  useEffect(() => {
+    if (!currentUser) return;
+    const missingBonusTasks: Array<{ taskId: string; reward: number }> = [];
+
+    if (continuousStreak >= 7 && !earnedBonuses.includes(7)) {
+      missingBonusTasks.push({ taskId: getBonusTaskId(7), reward: BONUSES[7] });
+    }
+    if (continuousStreak >= 15 && !earnedBonuses.includes(15)) {
+      missingBonusTasks.push({ taskId: getBonusTaskId(15), reward: BONUSES[15] });
+    }
+    if (continuousStreak >= 30 && !earnedBonuses.includes(30)) {
+      missingBonusTasks.push({ taskId: getBonusTaskId(30), reward: BONUSES[30] });
+    }
+
+    if (missingBonusTasks.length > 0) {
+      claimTask(missingBonusTasks);
+    }
+  }, [currentUser?.id, continuousStreak, earnedBonuses, YEAR, MONTH]);
 
   const handleCheckIn = async () => {
     if (isCheckedInToday) return;
@@ -1073,13 +1795,15 @@ function MainApp() {
       setToastMessage(null);
     }, 3000);
 
-    // Call store to save the checkin and give the reward
-    // Await checkin first so UI updates immediately for the checkmark
-    await claimTask(getCheckinTaskId(today), 0);
+    const tasksToClaim: Array<{ taskId: string; reward: number }> = [
+      { taskId: getCheckinTaskId(today), reward: 0 }
+    ];
 
-    if (bonusMessage) {
-      await claimTask(getBonusTaskId(newStreak), extraEarn);
+    if (bonusMessage && extraEarn > 0) {
+      tasksToClaim.push({ taskId: getBonusTaskId(newStreak), reward: extraEarn });
     }
+
+    await claimTask(tasksToClaim);
   };
 
   const checkinCellCount = firstDayWeekday + daysInMonth;
@@ -1089,9 +1813,11 @@ function MainApp() {
   if (!currentUser) { ... } 
   */
 
-  const teamSize = currentUser
-    ? users.filter((u) => u.referredBy === currentUser.referralCode).length
-    : 0;
+  let teamSize = 0;
+  if (currentUser) {
+    const { allTeam } = getTeamLevels(currentUser, users);
+    teamSize = allTeam.length;
+  }
 
   const actualVipIndex = currentUser?.vipLevelIndex || 0;
   const [viewVipIndex, setViewVipIndex] = useState<number>(actualVipIndex);
@@ -1107,9 +1833,12 @@ function MainApp() {
   
   const isViewingCurrentLevel = viewVipIndex === actualVipIndex;
 
-  // They only get credit for verified active referrals who have an active investment
+  // They get credit for verified active referrals who have an active investment or approved deposit
   const currentReferrals = currentUser
-    ? users.filter((u) => u.referredBy === currentUser.referralCode && investments.some(i => i.userId === u.id && i.status === 'active' && (getCountsForVip(products.find(p => p.name === i.planName) || {})))).length
+    ? users.filter((u) => u.referredBy === currentUser.referralCode && (
+        investments.some(i => i.userId === u.id && i.status === 'active' && (getCountsForVip(products.find(p => (p.name || '').trim().toLowerCase() === (i.planName || '').trim().toLowerCase()) || {}))) ||
+        transactions.some(t => t.userId === u.id && t.type === 'deposit' && t.status === 'approved')
+      )).length
     : 0;
   const requiredReferrals = nextVipLevel ? nextVipLevel.requiredFromPrev : 0;
   
@@ -1146,6 +1875,20 @@ function MainApp() {
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
     triggerHaptic();
+    
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const currentHour = now.getHours();
+
+    if (dayOfWeek === 0 || dayOfWeek === 6) {
+      triggerVisualNotification("alert", "Notice", "Withdrawals are only allowed from Monday to Friday.");
+      return;
+    }
+
+    if (currentHour < 10 || currentHour >= 17) {
+      triggerVisualNotification("alert", "Notice", "Withdrawals are only allowed between 10:00 AM and 5:00 PM.");
+      return;
+    }
 
     if (currentUser?.withdrawalRestricted) {
       triggerVisualNotification("try_again", "RESTRICTED", "Your account is currently restricted from making withdrawals. Please contact support.");
@@ -1231,10 +1974,13 @@ function MainApp() {
   ) => {
     if (!currentUser) return;
     
-    const userVipLevel = VIP_LEVELS[currentUser.vipLevelIndex || 0];
-    if (productType === "vip" && userVipLevel.levelIndex === 0) {
-      triggerVisualNotification("alert", "Notice", `This is a VIP product. You must be at least VIP1 to invest.`);
+    const vipCheck = checkVipActivationEligibility(currentUser, users, investments, transactions, products, planName, productType);
+    if (!vipCheck.allowed) {
+      triggerVisualNotification("alert", "Notice", vipCheck.message || "VIP requirements not met.");
       return;
+    }
+    if (vipCheck.earnedVipLevel && vipCheck.earnedVipLevel > (currentUser.vipLevelIndex || 0)) {
+      adminUpdateUserVipLevel(currentUser.id, vipCheck.earnedVipLevel);
     }
     
     if (audienceType === "new") {
@@ -1251,35 +1997,17 @@ function MainApp() {
       }
     }
 
-    if (planName.toLowerCase() === "vip member exclusive project") {
-      if (userVipLevel.levelIndex < 1) {
-        triggerVisualNotification("alert", "Notice", "You must be at least VIP1 to activate the VIP Member Exclusive Project.");
-        return;
-      }
-    }
-    if (planName.toLowerCase() === "vip team exclusive project") {
-      if (userVipLevel.levelIndex < 9) {
-        triggerVisualNotification("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project.");
-        return;
-      }
-      const aLevelSubordinates = users.filter(u => u.referredBy === currentUser.referralCode).length;
-      if (aLevelSubordinates < 30) {
-        triggerVisualNotification("alert", "Notice", "You need at least 30 team members to purchase the VIP Team Exclusive Project.");
-        return;
-      }
-    }
-
     // Also check quota for the specific product
-    const product = products.find(p => p.name === planName);
+    const product = products.find(p => (p.name || '').trim().toLowerCase() === (planName || '').trim().toLowerCase());
     if (product && product.maxQuota > 0) {
-      const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === planName).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+      const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (planName || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
       if (userBoughtCount + (quantity || 1) > product.maxQuota) {
         triggerVisualNotification("alert", "Notice", "You will exceed the maximum quota for this product.");
         return;
       }
     }
     if (planName.toLowerCase() === "vip member exclusive project" || planName.toLowerCase() === "vip team exclusive project") {
-      const hasPurchased = investments.some(inv => inv.userId === currentUser.id && inv.planName === planName);
+      const hasPurchased = investments.some(inv => inv.userId === currentUser.id && (inv.planName || '').trim().toLowerCase() === (planName || '').trim().toLowerCase());
       if (hasPurchased) {
         triggerVisualNotification("alert", "Notice", "You have already reached the quota for this project.");
         return;
@@ -1297,9 +2025,17 @@ function MainApp() {
       const res = await createInvestment(planName, totalAmount, roi, days, fixedDailyReturn, tPlusDays, quantity, totalDurationDays, payoutCycleDays);
       if (res && res.success) {
         setActiveModal(null);
-        triggerVisualNotification("purchase_success", "PURCHASE SUCCESSFUL", "Thank you for choosing Equinor", totalAmount);
+        
+        const product = products.find(p => (p.name || '').trim().toLowerCase() === (planName || '').trim().toLowerCase()) as any;
+        const pType = (product ? (product.product_type || product.type || "general") : "general").toLowerCase();
+        const pName = (planName || product?.name || '').toLowerCase();
+        const isVip = (product && (product.is_vip === true || pType === 'vip' || (product.category && product.category.toLowerCase() === 'vip'))) || pName.includes('vip') || pName.includes('eq equity exchange project') || pName.includes('exclusive');
+        const isSpecial = pType === "special" || pName.includes('cash deviden') || pName.includes('cash dividend');
+        const orderCategory = isVip ? "vip" : isSpecial ? "special" : "general";
+        
+        triggerVisualNotification("purchase_success", "🎉 CONGRATULATIONS!", "Congratulations on investing in your future with EQ Global! 🌟 Your smart decision today powers your steady daily passive earnings. Keep building your investment portfolio to unlock higher VIP tiers and maximize your financial returns! 🚀", totalAmount, orderCategory);
       } else {
-        triggerVisualNotification("alert", "Error", "Failed to purchase product.");
+        triggerVisualNotification("alert", "Error", "Failed to purchase product: " + (res?.message || "Unknown"));
       }
     } finally {
       setIsProcessing(false);
@@ -1313,14 +2049,16 @@ function MainApp() {
 
   const handleLoginSubmit = async () => {
     if (!loginIdentifier || !loginPassword) {
-      triggerVisualNotification("alert", "Notice", "Please fill in phone number and password.");
+      alert("Notice: Please fill in phone number and password.");
       return;
     }
     setIsLoggingIn(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const res = await login(loginIdentifier, loginPassword);
-      if (res?.mustChangePassword && res?.user) {
+      if (!res.success) {
+        alert("Login Failed: " + (res.message || "Invalid credentials."));
+      } else if (res?.mustChangePassword && res?.user) {
         setForcePasswordChangeUser(res.user);
       }
     } finally {
@@ -1330,7 +2068,7 @@ function MainApp() {
 
   const handleForcePasswordChange = async () => {
     if (!newForcedPassword) {
-      triggerVisualNotification("alert", "Notice", "Please enter a new password.");
+      alert("Notice: Please enter a new password.");
       return;
     }
     if (newForcedPassword === loginPassword) {
@@ -1360,11 +2098,11 @@ function MainApp() {
     if (forcePasswordChangeUser) {
       return (
         <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
-          <div className="w-full max-w-[480px] h-full md:h-[95vh] bg-[#0A0E2E] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 md:border-[6px] border-[#1a1e4e]/50 flex flex-col pt-12">
+          <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col pt-12 max-w-md mx-auto">
             <div className="absolute top-[-20%] left-[-10%] w-[140%] h-[60%] bg-gradient-to-b from-[#6B2EFF]/20 to-transparent rounded-[100%] blur-2xl pointer-events-none" />
             
             <div className="flex items-center justify-between px-4 z-10">
-              <button className="p-2" onClick={() => setForcePasswordChangeUser(null)}>
+              <button type="button" className="p-2" onClick={() => setForcePasswordChangeUser(null)}>
                 <ChevronLeft className="w-6 h-6 text-white" />
               </button>
               <span className="text-white font-medium">Update Password</span>
@@ -1385,7 +2123,7 @@ function MainApp() {
                   onChange={e => setNewForcedPassword(e.target.value)}
                   className="w-full bg-[#1a1e4e]/30 border border-white/10 rounded-2xl px-4 py-4 text-white placeholder-white/30 focus:outline-none focus:border-[#6B2EFF]"
                 />
-                <button 
+                <button type="button" 
                   onClick={handleForcePasswordChange}
                   className="w-full bg-[#6B2EFF] text-white py-4 rounded-full font-bold text-lg mt-8 active:scale-95 transition-transform"
                 >
@@ -1401,7 +2139,7 @@ function MainApp() {
     if (authRoute === 'admin') {
       return (
         <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
-          <div className="w-full max-w-[480px] h-full md:h-[95vh] bg-[#0A0E2E] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 md:border-[6px] border-[#1a1e4e]/50 flex flex-col p-6 items-center justify-center">
+          <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col p-6 items-center justify-center max-w-md mx-auto">
             <h1 className="text-white text-2xl font-bold mb-8">Admin Portal</h1>
             <div className="w-full flex flex-col space-y-4">
               <input 
@@ -1418,9 +2156,9 @@ function MainApp() {
                 onChange={e => setLoginPassword(e.target.value)}
                 className="w-full bg-[#1a1e4e]/30 border border-white/10 rounded-2xl px-4 py-4 text-white placeholder-white/30 focus:outline-none focus:border-[#6B2EFF]"
               />
-              <button 
+              <button type="button" 
                 onClick={() => {
-                  if (!loginIdentifier || !loginPassword) return triggerVisualNotification("alert", "Notice", "Enter credentials");
+                  if (!loginIdentifier || !loginPassword) return alert("Notice: Enter credentials");
                   handleLoginSubmit();
                 }}
                 className="w-full bg-[#6B2EFF] text-white py-4 rounded-full font-bold text-lg mt-4 active:scale-95 transition-transform flex items-center justify-center gap-2"
@@ -1429,7 +2167,7 @@ function MainApp() {
                 {isLoggingIn ? <Loader2 className="w-6 h-6 animate-spin" /> : "Log in as Admin"}
               </button>
             </div>
-            <button
+            <button type="button"
                onClick={() => {
                  window.location.hash = '';
                  setAuthRoute('login');
@@ -1446,9 +2184,9 @@ function MainApp() {
     if (isRegistering || authRoute === 'register') {
       return (
         <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
-          <div className="w-full max-w-[480px] h-full md:h-[95vh] bg-[#0A0E2E] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 md:border-[6px] border-[#1a1e4e]/50 flex flex-col p-6">
+          <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col p-6 max-w-md mx-auto">
             <div className="flex bg-[#1a1e4e]/50 rounded-full p-1 mb-8">
-              <button 
+              <button type="button" 
                 onClick={() => {
                   window.location.hash = '#/login';
                   setIsRegistering(false);
@@ -1457,7 +2195,7 @@ function MainApp() {
               >
                 Log In
               </button>
-              <button className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full w-1/2 shadow-lg">
+              <button type="button" className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full w-1/2 shadow-lg">
                 Registration
               </button>
             </div>
@@ -1514,14 +2252,14 @@ function MainApp() {
                 <span className="text-[#6B2EFF] text-sm" onClick={(e) => { e.stopPropagation(); setActiveModal('privacy'); }}>【Privacy agreement】</span>
               </div>
 
-              <button 
+              <button type="button" 
                 onClick={async () => {
                   if (!registerForm.agreed) {
                     triggerVisualNotification("alert", "Notice", "Please read and agree to the Privacy agreement.");
                     return;
                   }
                   if (!registerForm.phone || !registerForm.password) {
-                    triggerVisualNotification("alert", "Notice", "Please fill in phone number and password.");
+                    alert("Notice: Please fill in phone number and password.");
                     return;
                   }
                   if (registerForm.password !== registerForm.confirmParams) {
@@ -1551,7 +2289,7 @@ function MainApp() {
             {activeModal === "privacy" && (
               <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4 rounded-[2.5rem]">
                 <div className="bg-[#141a3a] border border-white/10 p-6 rounded-[2rem] w-full max-w-sm relative shadow-2xl max-h-[90vh] flex flex-col">
-                  <button
+                  <button type="button"
                     onClick={(e) => { e.stopPropagation(); setActiveModal(null); }}
                     className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
                   >
@@ -1570,7 +2308,7 @@ function MainApp() {
                     <p>We are committed to ensuring that your information is secure. In order to prevent unauthorized access or disclosure, we have put in place suitable physical, electronic and managerial procedures to safeguard and secure the information we collect online.</p>
                   </div>
                   <div className="mt-6 border-t border-white/10 pt-4">
-                    <button
+                    <button type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setRegisterForm(prev => ({...prev, agreed: true}));
@@ -1591,12 +2329,12 @@ function MainApp() {
 
     return (
       <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
-        <div className="w-full max-w-[480px] h-full md:h-[95vh] bg-[#0A0E2E] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 md:border-[6px] border-[#1a1e4e]/50 flex flex-col p-6">
+        <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col p-6 max-w-md mx-auto">
           <div className="flex bg-[#1a1e4e]/50 rounded-full p-1 mb-8">
-            <button className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full shadow-lg">
+            <button type="button" className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full shadow-lg">
               Log In
             </button>
-            <button 
+            <button type="button" 
               onClick={() => {
                 window.location.hash = '#/registration';
                 setIsRegistering(true);
@@ -1628,10 +2366,10 @@ function MainApp() {
               />
             </div>
 
-            <button 
+            <button type="button" 
               onClick={() => {
                 if (!loginIdentifier || !loginPassword) {
-                  triggerVisualNotification("alert", "Notice", "Please fill in phone number and password.");
+                  alert("Notice: Please fill in phone number and password.");
                   return;
                 }
                 handleLoginSubmit();
@@ -1642,10 +2380,12 @@ function MainApp() {
               {isLoggingIn ? <Loader2 className="w-6 h-6 animate-spin" /> : "Log in"}
             </button>
             <div className="mt-4 text-center">
-              <button className="text-white/50 text-sm hover:text-white">
+              <button type="button" className="text-white/50 text-sm hover:text-white">
                 Forgot your password?
               </button>
             </div>
+            
+
           </div>
         </div>
       </div>
@@ -1655,8 +2395,8 @@ function MainApp() {
   const displayBalance = currentUser.balance;
 
   return (
-    <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative overflow-hidden">
-      <div className="w-full max-w-[480px] h-full md:h-[95vh] bg-[#0A0E2E] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 md:border-[6px] border-[#1a1e4e]/50 flex flex-col font-sans">
+    <div className="min-h-[100dvh] bg-[#0A0E2E] relative overflow-hidden">
+      <div className="w-full max-w-7xl mx-auto h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col font-sans">
         
         {/* Gradients used for SVG Icons */}
         <svg width="0" height="0" className="absolute pointer-events-none">
@@ -1672,7 +2412,7 @@ function MainApp() {
           <div className="absolute inset-0 z-50 bg-[#0a0a1a] flex flex-col font-sans text-white overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between py-3.5 px-4 bg-[#0a0a1a] sticky top-0 z-20 w-full flex-shrink-0">
-              <button 
+              <button type="button" 
                 onClick={() => setActiveTab("home")}
                 className="text-[22px] text-white w-8 text-left bg-transparent border-none cursor-pointer"
               >
@@ -1729,7 +2469,7 @@ function MainApp() {
                   })}
                 </div>
 
-                <button 
+                <button type="button" 
                   onClick={handleCheckIn}
                   disabled={isCheckedInToday}
                   className="w-full bg-[#d9cfff] border-none rounded-[30px] py-[14px] text-[16px] font-semibold text-[#6b5bff] cursor-pointer active:scale-95 transition-transform disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1762,7 +2502,7 @@ function MainApp() {
         )}
 
         {activeTab === "task" && (() => {
-          const claimedInfo = currentUser?.claimedTasks || [];
+          const claimedInfo = getClaimedTasksArray(currentUser?.claimedTasks);
           
           const inviteCount = users.filter(u => u.referredBy === currentUser?.referralCode && transactions.some(t => t.userId === u.id && t.type === "deposit" && t.status === "approved")).length;
           const myInvestments = investments.filter(inv => inv.userId === currentUser?.id);
@@ -1841,7 +2581,7 @@ function MainApp() {
           <div className="absolute inset-0 z-50 bg-[#0D1333] flex flex-col font-sans text-white overflow-hidden w-full h-full pb-safe">
             {/* Header Navbar */}
             <div className="flex items-center h-[56px] px-4 w-full flex-shrink-0 relative bg-[#1A237E] z-20">
-              <button className="flex items-center justify-center cursor-pointer absolute left-4 active:scale-95" onClick={() => setActiveTab("home")}>
+              <button type="button" className="flex items-center justify-center cursor-pointer absolute left-4 active:scale-95" onClick={() => setActiveTab("home")}>
                 <ChevronLeft className="w-6 h-6 text-white" />
               </button>
               <div className="flex-1 text-center font-semibold text-[18px]">VIP</div>
@@ -1885,7 +2625,7 @@ function MainApp() {
               <div className="w-full bg-gradient-to-br from-[#FFD54F] to-[#FFB300] rounded-[16px] p-3 shadow-xl relative overflow-hidden mb-4">
                 
                 <div className="flex items-center gap-3 mb-3 relative z-10">
-                  <button 
+                  <button type="button" 
                     onClick={() => document.getElementById('avatar-upload')?.click()}
                     className="w-10 h-10 rounded-full border-2 border-white/50 bg-black/10 flex shrink-0 items-center justify-center shadow-sm overflow-hidden relative cursor-pointer"
                   >
@@ -1907,33 +2647,33 @@ function MainApp() {
                 </div>
 
                 {viewVipIndex < actualVipIndex ? (
-                  <button 
+                  <button type="button" 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Level Unlocked</span>
                   </button>
                 ) : viewVipIndex > actualVipIndex ? (
-                  <button 
+                  <button type="button" 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121]/50 rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Reach {currentVipLevel.name} first</span>
                   </button>
                 ) : nextVipLevel ? (
                   canUpgrade ? (
-                    <button 
+                    <button type="button" 
                       onClick={handleUpgradeVip}
                       className="w-full min-h-[36px] py-1 bg-gradient-to-r from-[#7B1FA2] to-[#9C27B0] text-white rounded-[12px] font-semibold flex items-center justify-center px-4 active:scale-95 transition-transform shadow-[0_4px_10px_rgba(156,39,176,0.3)] relative z-10">
                       <span className="text-[14px]">Upgrade to {nextVipLevel.name}</span>
                     </button>
                   ) : (
-                    <button 
+                    <button type="button" 
                       disabled
                       className="w-full min-h-[36px] py-1.5 h-auto bg-gradient-to-r from-[#7B1FA2] to-[#9C27B0] text-white/90 rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 opacity-70 cursor-not-allowed">
                       <span className="text-[14px] leading-tight text-center">Update with {nextVipLevel.requiredTotal} active friends to become {nextVipLevel.name} ({currentReferrals}/{nextVipLevel.requiredTotal})</span>
                     </button>
                   )
                 ) : (
-                  <button 
+                  <button type="button" 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Max Level Reached</span>
@@ -1953,19 +2693,19 @@ function MainApp() {
                   {VIP_MEMBER_EXCLUSIVE_TIERS[currentVipLevel.name] && (
                     <>
                       <p className="text-white/85 font-normal text-[13px] leading-relaxed">
-                        Earn extra ₦{VIP_MEMBER_EXCLUSIVE_TIERS[currentVipLevel.name].dailyIncome.toLocaleString()}/day (total value ₦{VIP_MEMBER_EXCLUSIVE_TIERS[currentVipLevel.name].totalRevenue.toLocaleString()}).
+                        Earn extra ₦{Number(VIP_MEMBER_EXCLUSIVE_TIERS[currentVipLevel.name].dailyIncome || 0).toLocaleString()}/day (total value ₦{Number(VIP_MEMBER_EXCLUSIVE_TIERS[currentVipLevel.name].totalRevenue || 0).toLocaleString()}).
                       </p>
                     </>
                   )}
                   
                   {EQUITY_EXCHANGE_TIERS[currentVipLevel.name] && (
                     <p className="text-white/85 font-normal text-[13px] leading-relaxed">
-                      EQ smart wallet transaction limit of ₦{EQUITY_EXCHANGE_TIERS[currentVipLevel.name].get24h.toLocaleString()}/day. ({EQUITY_EXCHANGE_TIERS[currentVipLevel.name].discount}% discount)
+                      EQ smart wallet transaction limit of ₦{Number(EQUITY_EXCHANGE_TIERS[currentVipLevel.name].get24h || 0).toLocaleString()}/day. ({EQUITY_EXCHANGE_TIERS[currentVipLevel.name].discount}% discount)
                     </p>
                   )}
                   
                   {nextVipLevel && (
-                    <button
+                    <button type="button"
                       onClick={handleUpgradeVip}
                       disabled={!canUpgrade}
                       className="w-full mt-2 h-[36px] bg-gradient-to-r from-[#FFB300] to-[#FFD54F] text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 active:scale-95 transition-transform shadow-[0_4px_10px_rgba(255,179,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2019,7 +2759,7 @@ function MainApp() {
           {activeTab === "home" && (
             <>
               {/* Floating Prize Draw */}
-              <button 
+              <button type="button" 
                 onClick={() => {
                   playNotificationSound('chime');
                   setActiveModal("prizeDraw");
@@ -2043,7 +2783,7 @@ function MainApp() {
               {/* Top Bar */}
               <div className="flex items-center justify-between px-4 h-[48px] sticky top-0 z-20 bg-[#0A0E2E]/80 backdrop-blur-xl shrink-0">
                 {/* Logo left / Avatar */}
-                <button 
+                <button type="button" 
                   onClick={() => document.getElementById('avatar-upload')?.click()}
                   className="w-8 h-8 rounded-full bg-white flex shrink-0 items-center justify-center shadow-sm overflow-hidden relative p-0 cursor-pointer group"
                 >
@@ -2103,7 +2843,7 @@ function MainApp() {
                 {/* Slideshow Carousel */}
                 {currentUser?.role === "admin" && (
                   <div className="px-4 mb-4">
-                    <button
+                    <button type="button"
                       onClick={() => setIsChatOpen(true)}
                       className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold py-3 rounded-xl shadow-lg border border-white/10 hover:from-blue-600 hover:to-indigo-700 active:scale-95 transition-all text-sm tracking-wide relative flex items-center justify-center gap-2"
                     >
@@ -2164,8 +2904,8 @@ function MainApp() {
                       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide w-full">
                         {carouselImages.map((img, idx) => (
                           <div key={idx} className="relative w-24 h-16 shrink-0 rounded-lg overflow-hidden border border-white/20 shadow-md">
-                            <img src={img} className="w-full h-full object-cover" />
-                            <button
+                            <img src={img} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                            <button type="button"
                                onClick={(e) => {
                                  e.stopPropagation();
                                  removeCarouselImage(idx);
@@ -2191,7 +2931,7 @@ function MainApp() {
                         <X className="w-5 h-5" />
                       </button>
                     )}
-                    <img src={promoImage} alt="Promotional Graphic" className="w-full h-auto object-cover" />
+                    <img src={promoImage} alt="Promotional Graphic" className="w-full h-auto object-cover" referrerPolicy="no-referrer" />
                   </div>
                 )}
 
@@ -2226,25 +2966,25 @@ function MainApp() {
 
                 {/* Quick Action Grid */}
                 <div className="flex flex-wrap justify-between gap-y-3 px-4 w-full">
-                  <button onClick={() => setActiveTab("vip")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button type="button" onClick={() => setActiveTab("vip")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><Crown size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">VIP</span>
                   </button>
-                  <button onClick={() => setActiveTab("task")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button type="button" onClick={() => setActiveTab("task")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><Layers size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">Task</span>
                   </button>
-                  <button onClick={() => setActiveTab("checkin")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button type="button" onClick={() => setActiveTab("checkin")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><UserCheck size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">Check in</span>
                   </button>
-                  <button onClick={() => setActiveModal("deposit")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button type="button" onClick={() => { setActiveTab("mine"); setActiveModal("deposit"); }} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="flex items-center gap-2">
                        <ArrowRightCircle size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} />
                        <span className="text-[#1E1F24] text-[13px] font-medium leading-[1.2]">Recharge</span>
                     </div>
                   </button>
-                  <button onClick={() => setActiveModal("withdraw")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button type="button" onClick={() => { setActiveTab("mine"); setActiveModal("withdraw"); }} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="flex items-center gap-2">
                        <CreditCard size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} />
                        <span className="text-[#1E1F24] text-[13px] font-medium leading-[1.2]">Withdrawal</span>
@@ -2264,19 +3004,34 @@ function MainApp() {
                 </div>
 
                 {/* Earnings Overview Card */}
+                {(() => {
+                  const myIncomes = incomeRecords.filter(r => r.userId === currentUser?.id);
+                  const myCommissions = commissions.filter(c => c.userId === currentUser?.id);
+                  const todayStart = new Date();
+                  todayStart.setHours(0, 0, 0, 0);
+                  const yesterdayStart = new Date(todayStart);
+                  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+                  
+                  const todayIncome = myIncomes.filter(r => new Date(r.date) >= todayStart).reduce((sum, r) => sum + r.amount, 0) + 
+                                      myCommissions.filter(c => new Date(c.date) >= todayStart).reduce((sum, c) => sum + c.amount, 0);
+                  const yesterdayIncome = myIncomes.filter(r => { const d = new Date(r.date); return d >= yesterdayStart && d < todayStart; }).reduce((sum, r) => sum + r.amount, 0) + 
+                                          myCommissions.filter(c => { const d = new Date(c.date); return d >= yesterdayStart && d < todayStart; }).reduce((sum, c) => sum + c.amount, 0);
+                  const accruedIncome = myIncomes.reduce((sum, r) => sum + r.amount, 0) + myCommissions.reduce((sum, c) => sum + c.amount, 0);
+
+                  return (
                 <div className="bg-white rounded-t-[24px] rounded-b-none p-6 shadow-[0_8px_24px_rgba(0,0,0,0.15)] relative overflow-hidden mt-0 flex-1 min-h-[400px]">
                   <div className="flex flex-col items-center relative z-10 w-full h-full">
                     <span className="text-[#666666] text-[14px] font-medium mb-1 mt-2">Accrued income</span>
-                    <span className="text-[#0A0E2E] text-[36px] font-black leading-none mb-6">₦ 0</span>
+                    <span className="text-[#0A0E2E] text-[36px] font-black leading-none mb-6">₦ {Number(accruedIncome || 0).toLocaleString()}</span>
                     
                     <div className="flex gap-3 w-full">
                       <div className="flex-1 bg-[#F5EBFF] rounded-full py-2.5 flex flex-col items-center justify-center">
                         <span className="text-[#8A8A9E] text-[11px] font-medium mb-0.5">Today's earnings</span>
-                        <span className="text-[#0A0E2E] text-[14px] font-bold">₦ 0</span>
+                        <span className="text-[#0A0E2E] text-[14px] font-bold">₦ {Number(todayIncome || 0).toLocaleString()}</span>
                       </div>
                       <div className="flex-1 bg-[#F5EBFF] rounded-full py-2.5 flex flex-col items-center justify-center">
                         <span className="text-[#8A8A9E] text-[11px] font-medium mb-0.5">Yesterday's profit</span>
-                        <span className="text-[#0A0E2E] text-[14px] font-bold">₦ 0</span>
+                        <span className="text-[#0A0E2E] text-[14px] font-bold">₦ {Number(yesterdayIncome || 0).toLocaleString()}</span>
                       </div>
                     </div>
                   </div>
@@ -2286,6 +3041,8 @@ function MainApp() {
                      <div className="absolute bottom-6 right-4 w-10 h-7 bg-gradient-to-tr from-[#FFD700] to-[#FF8C00] rounded-md transform rotate-[-5deg] shadow-sm border border-white/20"></div>
                   </div>
                 </div>
+                  );
+                })()}
 
                 {/* Commission Introduction Section */}
                 <div className="mx-4 mt-4 mb-8 bg-[#1C0F3F] rounded-[24px] p-6 border border-white/5 relative overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
@@ -2366,12 +3123,10 @@ function MainApp() {
               {/* My Team Dashboard Section */}
               <div className="px-5 mt-4 space-y-5 pb-8 relative z-10 pt-10">
                 {(() => {
-                  const levelAReferrals = currentUser ? users.filter(u => u.referredBy === currentUser.referralCode) : [];
-                  const levelAIds = levelAReferrals.map(u => u.referralCode);
-                  const levelBReferrals = users.filter(u => u.referredBy && levelAIds.includes(u.referredBy));
-                  const levelBIds = levelBReferrals.map(u => u.referralCode);
-                  const levelCReferrals = users.filter(u => u.referredBy && levelBIds.includes(u.referredBy));
-                  const allTeamUsers = [...levelAReferrals, ...levelBReferrals, ...levelCReferrals];
+                  const { levelA: levelAReferrals, levelB: levelBReferrals, levelC: levelCReferrals, allTeam: allTeamUsers } = getTeamLevels(currentUser, users);
+                  const levelAIds = levelAReferrals.map(u => String(u.referralCode || '').trim().toLowerCase());
+                  const levelBIds = levelBReferrals.map(u => String(u.referralCode || '').trim().toLowerCase());
+                  const levelCIds = levelCReferrals.map(u => String(u.referralCode || '').trim().toLowerCase());
                   const allTeamUserIds = allTeamUsers.map(u => u.id);
                   const totalTeamSize = allTeamUserIds.length;
 
@@ -2381,7 +3136,10 @@ function MainApp() {
                   const teamInvests = investments.filter(i => allTeamUserIds.includes(i.userId));
                   const totalTeamInvestAmount = teamInvests.reduce((sum, i) => sum + i.amount, 0);
 
-                  const activeTeamUsers = allTeamUserIds.filter(id => investments.some(i => i.userId === id && i.status === 'active'));
+                  const activeTeamUsers = allTeamUserIds.filter(id => 
+                    investments.some(i => i.userId === id && i.status === 'active') ||
+                    transactions.some(t => t.userId === id && t.type === 'deposit' && t.status === 'approved')
+                  );
                   const activePlayerCount = activeTeamUsers.length;
 
                   // Date calculations
@@ -2406,7 +3164,7 @@ function MainApp() {
                     <>
                       {/* 1. Header */}
                 <div className="flex items-center justify-center relative py-2">
-                  <button onClick={() => setActiveTab("home")} className="absolute left-0 p-2 text-white/80 hover:text-white transition-colors">
+                  <button type="button" onClick={() => setActiveTab("home")} className="absolute left-0 p-2 text-white/80 hover:text-white transition-colors">
                     <ChevronLeft className="w-6 h-6 text-white" />
                   </button>
                   <span className="text-white font-bold text-[18px]">My team</span>
@@ -2483,7 +3241,10 @@ function MainApp() {
                             
                             if (!nextVip) return null; // Max level reached
                             
-                            const directReferralCount = levelAReferrals.filter((u) => investments.some((i) => i.userId === u.id && i.status === 'active')).length;
+                            const directReferralCount = levelAReferrals.filter((u) => 
+                              investments.some((i) => i.userId === u.id && i.status === 'active') ||
+                              transactions.some(t => t.userId === u.id && t.type === 'deposit' && t.status === 'approved')
+                            ).length;
                             const requiredReferrals = nextVip.requiredTotal;
                             
                             const progressPct = Math.min(100, ((directReferralCount / requiredReferrals) * 100));
@@ -2527,9 +3288,9 @@ function MainApp() {
                                 .filter(c => c.userId === currentUser?.id && c.fromUserId === user.id)
                                 .reduce((sum, c) => sum + c.amount, 0);
                               
-                              const userLevelStr = levelAIds.includes(user.referralCode) 
+                              const userLevelStr = levelAIds.includes(String(user.referralCode)) 
                                 ? 'A' 
-                                : (levelBIds.includes(user.referralCode) ? 'B' : 'C');
+                                : (levelBIds.includes(String(user.referralCode)) ? 'B' : 'C');
                                 
                               return { ...user, generatedComm, userLevelStr };
       ;                      }).sort((a, b) => b.generatedComm - a.generatedComm);
@@ -2612,8 +3373,8 @@ function MainApp() {
 
                               return activeReferrals.map((user, index) => {
                                 const rfInvests = investments.filter(i => i.userId === user.id);
-                                const rfRecharges = transactions.filter(t => t.userId === user.id && t.type === 'deposit');
-                                const active = rfInvests.length > 0;
+                                const rfRecharges = transactions.filter(t => t.userId === user.id && t.type === 'deposit' && t.status === 'approved');
+                                const active = rfInvests.some(i => i.status === 'active') || rfRecharges.length > 0;
                                 return (
                                    <div key={index} className="flex items-center gap-3 p-4 bg-white/5 border-b border-white/5">
                                     <div className="w-[42px] h-[42px] rounded-full bg-gradient-to-tr from-[#7B2FFF] to-[#4DA8FF] flex items-center justify-center shadow-lg p-[2px]">
@@ -2659,7 +3420,7 @@ function MainApp() {
                     const isActive = productTab === tab;
                     const labels = ["General", "VIP", "Special"];
                     return (
-                      <button
+                      <button type="button"
                         key={tab}
                         onClick={() => setProductTab(tab as any)}
                         className={`text-[14px] font-bold py-2 relative w-1/3 text-center transition-colors rounded-full z-10 ${
@@ -2703,13 +3464,17 @@ function MainApp() {
               ) : products.filter((p: any) => {
                 const pType = (p.product_type || p.type || 'general').toLowerCase();
                 const pName = (p.name || '').toLowerCase();
-                const isVip = p.is_vip === true || pType === 'vip' || (p.category && p.category.toLowerCase() === 'vip') || pName.includes('vip') || pName.includes('eq equity exchange project');
-                const isActive = p.status ? p.status === 'active' : true;
-                if (p.promoClosingDate && new Date(p.promoClosingDate).getTime() < Date.now()) return false;
-                if (!isActive) return false;
-                if (productTab === 'special') return pType === 'special';
-                if (productTab === 'vip') return isVip;
-                return pType === productTab.toLowerCase();
+              const isVip = p.is_vip === true || pType === 'vip' || (p.category && p.category.toLowerCase() === 'vip') || pName.includes('vip') || pName.includes('eq equity exchange project') || pName.includes('exclusive');
+              const isSpecial = pType === 'special' || pName.includes('cash deviden') || pName.includes('cash dividend');
+              const isActive = p.status ? p.status.toLowerCase() === 'active' : (p.is_active !== false);
+              if (p.promoClosingDate && new Date(p.promoClosingDate).getTime() < Date.now()) return false;
+              if (!isActive) return false;
+              if (pType === 'redemption_code') return false;
+              if (productTab === 'vip') return isVip;
+              if (isVip) return false;
+              if (productTab === 'special') return isSpecial;
+              if (isSpecial) return false;
+              return true; // General catches everything else
               }).length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center pb-32">
                   <div className="relative w-48 h-48 flex items-center justify-center mb-6 mt-12">
@@ -2721,13 +3486,17 @@ function MainApp() {
                   {products.filter((p: any) => {
                   const pType = (p.product_type || p.type || 'general').toLowerCase();
                   const pName = (p.name || '').toLowerCase();
-                  const isVip = p.is_vip === true || pType === 'vip' || (p.category && p.category.toLowerCase() === 'vip') || pName.includes('vip') || pName.includes('eq equity exchange project');
-                  const isActive = p.status ? p.status === 'active' : (p.is_active !== false);
+                  const isVip = p.is_vip === true || pType === 'vip' || (p.category && p.category.toLowerCase() === 'vip') || pName.includes('vip') || pName.includes('eq equity exchange project') || pName.includes('exclusive');
+                  const isSpecial = pType === 'special' || pName.includes('cash deviden') || pName.includes('cash dividend');
+                  const isActive = p.status ? p.status.toLowerCase() === 'active' : (p.is_active !== false);
                   if (p.promoClosingDate && new Date(p.promoClosingDate).getTime() < Date.now()) return false;
                   if (!isActive) return false;
-                  if (productTab === 'special') return pType === 'special';
+                  if (pType === 'redemption_code') return false;
                   if (productTab === 'vip') return isVip;
-                  return pType === productTab.toLowerCase() && !isVip;
+                  if (isVip) return false;
+                  if (productTab === 'special') return isSpecial;
+                  if (isSpecial) return false;
+                  return true; // General catches everything else
                 }).sort((a: any, b: any) => {
                   if (productTab === 'vip') {
                     const order = ['eq equity exchange project', 'vip member exclusive project', 'vip team exclusive project'];
@@ -2748,7 +3517,7 @@ function MainApp() {
                     const planQuota = plan.max_quota || plan.maxQuota || 0;
                     const globalQuota = plan.globalQuota || 0;
                     const soldCount = plan.sold_count || 0;
-                    const userBoughtCountForPlan = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name && inv.status !== 'completed').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                    const userBoughtCountForPlan = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (plan.name || '').trim().toLowerCase() && inv.status !== 'completed').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
                     const isQuotaReached = planQuota > 0 && userBoughtCountForPlan >= planQuota;
                     const isSoldOut = globalQuota > 0 && soldCount >= globalQuota;
                     
@@ -2767,7 +3536,7 @@ function MainApp() {
 
                     if (plan.type === 'vip' && plan.name === 'EQ Equity exchange project' && currentUser) {
                       const userVipName = VIP_LEVELS[currentUser.vipLevelIndex || 0].name;
-                      const tier = EQUITY_EXCHANGE_TIERS[userVipName] || EQUITY_EXCHANGE_TIERS["VIP1"];
+                      const tier = EQUITY_EXCHANGE_TIERS[userVipName] || { cost: 0, profit: 0, get24h: 0 };
                       cost = tier.cost;
                       roi = (tier.profit * 100) / tier.cost;
                       get24h = tier.get24h;
@@ -2784,14 +3553,25 @@ function MainApp() {
                       } as import('./store').Investment;
                       
                       const calculatedDailyReturn = getDailyIncome(mockInv, currentUser, users, investments);
-                      const totalIncome = Number((calculatedDailyReturn * (plan.total_duration_days || plan.days || 1)).toFixed(2));
+                      let totalIncome = Number((calculatedDailyReturn * (plan.total_duration_days || plan.days || 1)).toFixed(2));
+                      let displayCycle = plan.total_duration_days || plan.days;
+                      if (plan.name.toLowerCase() === 'vip member exclusive project' && currentUser) {
+                        let effVipIdx = Math.max(currentUser.vipLevelIndex || 0, 1);
+                        let userLevelName = VIP_LEVELS[effVipIdx]?.name || "VIP1";
+                        
+                        const tier = VIP_MEMBER_EXCLUSIVE_TIERS[userLevelName];
+                        if (tier) {
+                          totalIncome = tier.totalRevenue;
+                          if (tier.dailyIncome > 0) displayCycle = tier.totalRevenue / tier.dailyIncome;
+                        }
+                      }
                       return (
                         <div key={plan.id} className="relative bg-[#F8F9FF] rounded-[20px] mb-6 shadow-sm overflow-hidden flex flex-col p-4">
                           {/* Image Header wrapper */}
                           <div className="w-full relative">
                             <div className={`relative w-full aspect-[16/9] rounded-[20px] ${isVipTeam ? 'bg-gradient-to-r from-red-900 to-black' : 'bg-gradient-to-br from-[#1F2937] to-[#111827]'} flex items-center justify-center overflow-hidden`}>
                               {plan.imageUrl ? (
-                                <img src={plan.imageUrl} alt={plan.name} className="w-full h-full object-cover" />
+                                <img src={plan.imageUrl} alt={plan.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                               ) : isVipTeam ? (
                                 <>
                                   <div className="flex flex-col items-center justify-center z-10">
@@ -2812,7 +3592,9 @@ function MainApp() {
                               )}
                               
                               {/* Tags overlay */}
-                              <div className="absolute top-0 right-0 bg-gradient-to-r from-[#F97316] to-[#F59E0B] text-white text-[10px] font-bold px-4 py-1.5 rounded-bl-[16px] z-20 shadow-md leading-none uppercase tracking-widest">HOT</div>
+                              <div className="absolute top-0 right-0 bg-gradient-to-r from-[#F97316] to-[#F59E0B] text-white text-[10px] font-bold px-4 py-1.5 rounded-bl-[16px] z-20 shadow-md leading-none uppercase tracking-widest">
+                                24H Returns: ₦{Number(calculatedDailyReturn || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                              </div>
                               
                               {/* EM BREVE overlay (darkened image) */}
                               {isPromoLocked && plan.promotionalUnlockDate && (
@@ -2845,7 +3627,7 @@ function MainApp() {
                           <div className="py-3 flex justify-between items-start mt-1">
                             <div className="flex flex-col flex-1 min-w-0 pr-2">
                               {(() => { let t: any = { color: "#1E293B", size: "18" }; try { const parsed = JSON.parse(plan.title || ""); if (parsed && parsed.text) t = parsed; } catch(e) {} return <h3 className="font-bold leading-tight mb-1 truncate" style={{ color: t.color, fontSize: t.size + 'px' }}>{plan.name}</h3>; })()}
-                              <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{plan.min.toLocaleString()}</span>
+                              <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{Number(plan.min || 0).toLocaleString()}</span>
                             </div>
                             
                             <button 
@@ -2862,38 +3644,13 @@ function MainApp() {
                                   return;
                                 }
 
-                                if (plan.type === "vip" && VIP_LEVELS[currentUser.vipLevelIndex || 0].levelIndex === 0) {
-                                  if (plan.name.toLowerCase() === 'vip team exclusive project') {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project.");
-                                    return;
-                                  }
-                                  if (plan.name.toLowerCase() === 'vip member exclusive project') {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP1 to activate the VIP Member Exclusive Project.");
-                                    return;
-                                  }
-                                  triggerVisualNotification("alert", "Notice", "This is a VIP product. You must be at least VIP1 to invest.");
+                                const vipCheck = checkVipActivationEligibility(currentUser, users, investments, transactions, products, plan.name, plan.type);
+                                if (!vipCheck.allowed) {
+                                  triggerVisualNotification("alert", "Notice", vipCheck.message || "VIP requirements not met.");
                                   return;
                                 }
                                 
-                                if (plan.name.toLowerCase() === 'vip member exclusive project') {
-                                  if (VIP_LEVELS[currentUser.vipLevelIndex || 0].levelIndex < 1) {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP1 to activate the VIP Member Exclusive Project.");
-                                    return;
-                                  }
-                                }
-                                if (isVipTeam) {
-                                  if (VIP_LEVELS[currentUser.vipLevelIndex || 0].levelIndex < 9) {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project.");
-                                    return;
-                                  }
-                                  const aLevelSubordinates = users.filter(u => u.referredBy === currentUser.referralCode).length;
-                                  if (aLevelSubordinates < 30) {
-                                    triggerVisualNotification("alert", "Notice", "You need at least 30 team members to purchase the VIP Team Exclusive Project.");
-                                    return;
-                                  }
-                                }
-                                
-                                const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && inv.planName === plan.name).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                                const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && (inv.planName || '').trim().toLowerCase() === (plan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
                                 if (plan.maxQuota > 0 && userBoughtCount >= plan.maxQuota) {
                                   triggerVisualNotification("alert", "Notice", "You have already reached the maximum quota for this project.");
                                   return;
@@ -2914,11 +3671,11 @@ function MainApp() {
                             <div className="bg-white rounded-[12px] px-3 py-2.5 w-full shadow-sm border border-slate-100">
                               <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
                                 <div className="flex items-center font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                  Total income: ₦{totalIncome.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                  Total income: ₦{Number(totalIncome || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                                 </div>
                                 <div className="flex items-center justify-end font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
                                   {(() => {
-                                    const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                                    const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (plan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
                                     return (
                                       <>
                                         Quota: {plan.maxQuota ? `${userBoughtCount}/${plan.maxQuota}` : '∞'}
@@ -2927,10 +3684,10 @@ function MainApp() {
                                   })()}
                                 </div>
                                 <div className="flex items-center justify-start font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                  Daily income: ₦{calculatedDailyReturn.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                  Daily income: ₦{Number(calculatedDailyReturn || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                                 </div>
                                 <div className="flex items-center justify-end font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                  Cycle: {plan.total_duration_days || plan.days} Days
+                                  Cycle: {displayCycle} Days
                                 </div>
                               </div>
                             </div>
@@ -2985,7 +3742,7 @@ function MainApp() {
                           <div className="py-3 flex justify-between items-start mt-1">
                             <div className="flex flex-col flex-1 min-w-0 pr-2">
                               {(() => { let t: any = { color: "#1E293B", size: "18" }; try { const parsed = JSON.parse(plan.title || ""); if (parsed && parsed.text) t = parsed; } catch(e) {} return <h3 className="font-bold leading-tight mb-1 truncate" style={{ color: t.color, fontSize: t.size + 'px' }}>{plan.name}</h3>; })()}
-                              <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{cost.toLocaleString()}</span>
+                              <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{Number(cost || 0).toLocaleString()}</span>
                             </div>
                             
                             <button 
@@ -2996,7 +3753,7 @@ function MainApp() {
                                 }
                                 const amount = Number(equinorInputAmount) || cost;
                                 if (amount < cost) {
-                                  triggerVisualNotification("alert", "Notice", `Minimum amount is ₦${cost.toLocaleString()}`);
+                                  triggerVisualNotification("alert", "Notice", `Minimum amount is ₦${Number(cost || 0).toLocaleString()}`);
                                   return;
                                 }
                                 if (!currentUser) return;
@@ -3005,16 +3762,9 @@ function MainApp() {
                                   return;
                                 }
 
-                                if (plan.type === "vip" && VIP_LEVELS[currentUser.vipLevelIndex || 0].levelIndex === 0) {
-                                  if (plan.name.toLowerCase() === 'vip team exclusive project') {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project.");
-                                    return;
-                                  }
-                                  if (plan.name.toLowerCase() === 'vip member exclusive project') {
-                                    triggerVisualNotification("alert", "Notice", "You must be at least VIP1 to activate the VIP Member Exclusive Project.");
-                                    return;
-                                  }
-                                  triggerVisualNotification("alert", "Notice", "This is a VIP product. You must be at least VIP1 to invest.");
+                                const vipCheck = checkVipActivationEligibility(currentUser, users, investments, transactions, products, plan.name, plan.type);
+                                if (!vipCheck.allowed) {
+                                  triggerVisualNotification("alert", "Notice", vipCheck.message || "VIP requirements not met.");
                                   return;
                                 }
 
@@ -3032,8 +3782,8 @@ function MainApp() {
                           <div className="px-4 pb-2">
                             <div className="flex flex-col">
                               <span className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-2">
-                                Enter Amount (Min ₦{cost.toLocaleString()})
-                                {plan.maxQuota ? <span className="text-[#0052FF] text-[9px] font-bold tracking-wider bg-blue-50 px-1.5 py-0.5 rounded uppercase">Quota: {investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name).reduce((sum, inv) => sum + (inv.quantity || 1), 0)}/{plan.maxQuota}</span> : null}
+                                Enter Amount (Min ₦{Number(cost || 0).toLocaleString()})
+                                {plan.maxQuota ? <span className="text-[#0052FF] text-[9px] font-bold tracking-wider bg-blue-50 px-1.5 py-0.5 rounded uppercase">Quota: {investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (plan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0)}/{plan.maxQuota}</span> : null}
                               </span>
                               <div className="border border-gray-200 focus-within:border-[#8A63FF] rounded-[10px] px-3 py-2 transition-colors flex items-center bg-[#F8F9FA]">
                                 <span className="text-gray-500 font-bold mr-1">₦</span>
@@ -3053,7 +3803,7 @@ function MainApp() {
                             <div className="bg-white rounded-[12px] px-3 py-2.5 w-full shadow-sm border border-slate-100">
                               <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
                                 <div className="flex items-center font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                  24H Returns: ₦{get24h.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                  24H Returns: ₦{Number(get24h || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                                 </div>
                                 <div className="flex items-center font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
                                   Cycle: {plan.total_duration_days || plan.days} Days
@@ -3081,7 +3831,7 @@ function MainApp() {
                         <div className="w-full relative">
                           <div className={`relative w-full aspect-[16/9] rounded-[20px] bg-gradient-to-br from-[#1F2937] to-[#111827] flex items-center justify-center overflow-hidden`}>
                             {plan.imageUrl ? (
-                              <img src={plan.imageUrl} alt={plan.name} className="w-full h-full object-cover" />
+                              <img src={plan.imageUrl} alt={plan.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                             ) : (
                               <>
                                 <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-[#6366F1] to-[#4F46E5] flex items-center justify-center shadow-[0_0_30px_rgba(99,102,241,0.6)] z-10">
@@ -3126,7 +3876,7 @@ function MainApp() {
                         <div className="py-3 flex justify-between items-center mt-1">
                           <div className="flex flex-col flex-1 min-w-0 pr-2">
                             {(() => { let t: any = { color: "#1E293B", size: "18" }; try { const parsed = JSON.parse(plan.title || ""); if (parsed && parsed.text) t = parsed; } catch(e) {} return <h3 className="font-bold leading-tight mb-1 truncate" style={{ color: t.color, fontSize: t.size + 'px' }}>{plan.name}</h3>; })()}
-                            <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{plan.min.toLocaleString()}</span>
+                            <span className="text-[#D32F2F] font-black text-[22px] leading-none tracking-tight mt-1">₦{Number(plan.min || 0).toLocaleString()}</span>
                           </div>
                           
                           <button 
@@ -3141,16 +3891,9 @@ function MainApp() {
                                 return;
                               }
 
-                              if (plan.type === "vip" && VIP_LEVELS[currentUser.vipLevelIndex || 0].levelIndex === 0) {
-                                if (plan.name.toLowerCase() === 'vip team exclusive project') {
-                                  triggerVisualNotification("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project.");
-                                  return;
-                                }
-                                if (plan.name.toLowerCase() === 'vip member exclusive project') {
-                                  triggerVisualNotification("alert", "Notice", "You must be at least VIP1 to activate the VIP Member Exclusive Project.");
-                                  return;
-                                }
-                                triggerVisualNotification("alert", "Notice", "This is a VIP product. You must be at least VIP1 to invest.");
+                              const vipCheck = checkVipActivationEligibility(currentUser, users, investments, transactions, products, plan.name, plan.type);
+                              if (!vipCheck.allowed) {
+                                triggerVisualNotification("alert", "Notice", vipCheck.message || "VIP requirements not met.");
                                 return;
                               }
                               
@@ -3169,11 +3912,11 @@ function MainApp() {
                           <div className="bg-white rounded-[12px] px-3 py-2.5 w-full shadow-sm border border-slate-100">
                             <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
                               <div className="flex items-center font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                Total income: ₦{totalIncome.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                Total income: ₦{Number(totalIncome || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                               </div>
                               <div className="flex items-center justify-end font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
                                 {(() => {
-                                  const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                                  const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (plan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
                                   return (
                                     <>
                                       Quota: {plan.maxQuota ? `${userBoughtCount}/${plan.maxQuota}` : '∞'}
@@ -3182,7 +3925,7 @@ function MainApp() {
                                 })()}
                               </div>
                               <div className="flex items-center justify-start font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
-                                Daily income: ₦{calculatedDailyReturn.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                Daily income: ₦{Number(calculatedDailyReturn || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                               </div>
                               <div className="flex items-center justify-end font-bold text-[#1A1A1A] text-[12px] whitespace-nowrap">
                                 Cycle: {plan.total_duration_days || plan.days} Days
@@ -3212,37 +3955,47 @@ function MainApp() {
               const lastCollected = inv.lastCollectedDate ? new Date(inv.lastCollectedDate) : startDate;
               const msInADay = 1000 * 3600 * 24;
               
-              const tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+              const pName = (inv.planName || '').toLowerCase();
+              const isCashDividend = pName.includes('cash deviden') || pName.includes('cash dividend') || pName.includes('cash devidend') || (pName.includes('cash') && pName.includes('devid'));
+              const isUser901631 = currentUser?.referralCode === '901631' || currentUser?.id === '245f8fd8-eb5d-4f35-9218-d8a6aafacdd9';
+              const isUser880423 = currentUser?.referralCode === '880423' || currentUser?.id === '015cf54d-5adb-4db4-8755-c3db5960aaf9';
+              const isUser287030 = currentUser?.referralCode === '287030' || currentUser?.id === 'acd432df-7330-4cbe-94dd-3ea34afaf8db';
+
+              let tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+              if (isCashDividend || ((isUser901631 || isUser880423 || isUser287030) && pName.includes('cash'))) {
+                tPlusDays = 130;
+              }
+
               const msInCycle = msInADay * tPlusDays;
               const currentElapsedMs = Math.max(0, now.getTime() - lastCollected.getTime());
               const timeToCollectMs = Math.min(Math.min(currentElapsedMs, msInCycle), endDate.getTime() - lastCollected.getTime());
               
               const isCycleComplete = currentElapsedMs >= msInCycle || now.getTime() >= endDate.getTime();
-              if (isCycleComplete && stagedCollections.includes(inv.id)) {
-                const dailyIncome = getDailyIncome(inv, currentUser, users, investments);
-                const profitAccrued = (timeToCollectMs / msInADay) * dailyIncome;
+              const dailyIncome = getDailyIncome(inv, currentUser, users, investments);
+              const profitAccrued = (timeToCollectMs / msInADay) * dailyIncome;
                 
-                const isFinished = (lastCollected.getTime() + timeToCollectMs) >= endDate.getTime();
-                
-                return sum + profitAccrued + (isFinished ? inv.amount : 0);
-              }
-              return sum;
+              const isFinished = (lastCollected.getTime() + timeToCollectMs) >= endDate.getTime();
+              
+              return sum + Math.max(0, profitAccrued) + (isFinished ? inv.amount : 0);
             }, 0);
 
             const filteredInvestments = investments.filter(inv => {
               if (inv.userId !== currentUser?.id) return false;
               const now = new Date();
-              const isExpired = inv.status === "completed" || now.getTime() >= new Date(inv.endDate).getTime();
-              const product = products.find(p => p.name === inv.planName) as any;
-              const pType = product ? (product.product_type || product.type || "general") : "general";
-              const pName = (product?.name || '').toLowerCase();
-              const isVip = product ? (product.is_vip === true || pType === 'vip' || (product.category && product.category.toLowerCase() === 'vip') || pName.includes('vip') || pName.includes('eq equity exchange project')) : false;
+              const isExpired = inv.status === "completed" || (inv.endDate && now.getTime() >= new Date(inv.endDate).getTime());
+              const product = products.find(p => (p.name || '').trim().toLowerCase() === (inv.planName || '').trim().toLowerCase()) as any;
+              const pType = (product ? (product.product_type || product.type || "general") : "general").toLowerCase();
+              const pName = (inv.planName || product?.name || '').toLowerCase();
+              const isVip = (product && (product.is_vip === true || pType === 'vip' || (product.category && product.category.toLowerCase() === 'vip'))) || pName.includes('vip') || pName.includes('eq equity exchange project') || pName.includes('exclusive');
+              const isSpecial = pType === "special" || pName.includes('cash deviden') || pName.includes('cash dividend');
 
               if (orderTab === "expired") return isExpired;
               if (isExpired) return false;
-              if (orderTab === "special") return pType === "special" || isVip;
               if (orderTab === "vip") return isVip;
-              return pType === "general" && !isVip;
+              if (isVip) return false; // VIP products/orders are strictly in VIP section only
+              if (orderTab === "special") return isSpecial;
+              if (isSpecial) return false;
+              return true; // General
             });
 
             const handleGetAll = async () => {
@@ -3251,15 +4004,22 @@ function MainApp() {
               
               const idsToCollect: string[] = [];
               for (const inv of activeInvestments) {
-                if (!stagedCollections.includes(inv.id)) continue;
-                
                 const invNow = new Date();
                 const invStart = new Date(inv.startDate);
                 const invEnd = new Date(inv.endDate);
                 const invLastCollected = inv.lastCollectedDate ? new Date(inv.lastCollectedDate) : invStart;
                 
                 const invMsInADay = 1000 * 3600 * 24;
-                const tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+                const pName = (inv.planName || '').toLowerCase();
+                const isCashDividend = pName.includes('cash deviden') || pName.includes('cash dividend') || pName.includes('cash devidend') || (pName.includes('cash') && pName.includes('devid'));
+                const isUser901631 = currentUser?.referralCode === '901631' || currentUser?.id === '245f8fd8-eb5d-4f35-9218-d8a6aafacdd9';
+                const isUser880423 = currentUser?.referralCode === '880423' || currentUser?.id === '015cf54d-5adb-4db4-8755-c3db5960aaf9';
+                const isUser287030 = currentUser?.referralCode === '287030' || currentUser?.id === 'acd432df-7330-4cbe-94dd-3ea34afaf8db';
+
+                let tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+                if (isCashDividend || ((isUser901631 || isUser880423 || isUser287030) && pName.includes('cash'))) {
+                  tPlusDays = 130;
+                }
                 const msInCycle = invMsInADay * tPlusDays;
                 
                 const currentElapsed = Math.max(0, invNow.getTime() - invLastCollected.getTime());
@@ -3297,27 +4057,27 @@ function MainApp() {
                 <div className="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none overflow-hidden z-0">
                   <EquinorStar className="w-[60vw] max-w-[300px] text-white absolute" />
                 </div>
-                <div className="relative z-10 p-4 pt-2 flex flex-col h-full overflow-hidden w-full max-w-md mx-auto">
+                <div className="relative z-10 p-4 pt-2 flex flex-col h-full overflow-hidden w-full max-w-7xl mx-auto">
                   {/* Summary Cards outside scroll */}
                   <div className="flex gap-2 mb-1 shrink-0 z-10 w-full mt-0">
                     {/* Left Card */}
                     <div className="flex-1 bg-gradient-to-br from-[#FFB800] to-[#FFA000] rounded-[12px] p-3 text-white shadow-md flex flex-col justify-center min-w-0">
                       <div className="text-[14px] xs:text-[16px] font-black leading-tight mb-1 truncate">
-                        ₦{totalInvestmentAmount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                        ₦{Number(totalInvestmentAmount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                       </div>
                       <div className="text-[10px] font-medium text-white/90 truncate uppercase tracking-wide">Total Investment</div>
                     </div>
                     {/* Right Card */}
                     <div className="flex-1 bg-gradient-to-br from-[#4DA8FF] to-[#00C9FF] rounded-[12px] p-3 text-white shadow-md flex flex-col justify-center min-w-0">
                       <div className="text-[14px] xs:text-[16px] font-black leading-tight mb-1 truncate">
-                        ₦{totalCanBeCollected.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                        ₦{Number(totalCanBeCollected || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                       </div>
                       <div className="text-[10px] font-medium text-white/90 truncate uppercase tracking-wide">Can be collected</div>
                     </div>
                   </div>
 
                   {activeInvestments.length > 0 && (
-                    <button 
+                    <button type="button" 
                       disabled={isProcessing}
                       onClick={async () => {
                         setIsProcessing(true);
@@ -3346,7 +4106,7 @@ function MainApp() {
                         const isActive = orderTab === tab;
                         const labels = ["General", "VIP", "Special", "Expired"];
                         return (
-                          <button
+                          <button type="button"
                             key={tab}
                             onClick={() => setOrderTab(tab as any)}
                             className={`text-[14px] font-bold py-2 relative w-1/4 text-center transition-colors rounded-full z-10 ${
@@ -3369,7 +4129,7 @@ function MainApp() {
                       </div>
                     ) : (
                       filteredInvestments.map(inv => {
-                        const product = products.find(p => p.name === inv.planName) as any;
+                        const product = products.find(p => (p.name || '').trim().toLowerCase() === (inv.planName || '').trim().toLowerCase()) as any;
                         const invNow = new Date();
                         const invStart = new Date(inv.startDate);
                         const invEnd = new Date(inv.endDate);
@@ -3378,7 +4138,17 @@ function MainApp() {
 
                         const isExpired = invNow >= invEnd || inv.status === 'completed';
 
-                        const tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+                        const pName = (inv.planName || '').toLowerCase();
+                        const isCashDividend = pName.includes('cash deviden') || pName.includes('cash dividend') || pName.includes('cash devidend') || (pName.includes('cash') && pName.includes('devid'));
+                        const isUser901631 = currentUser?.referralCode === '901631' || currentUser?.id === '245f8fd8-eb5d-4f35-9218-d8a6aafacdd9';
+                        const isUser880423 = currentUser?.referralCode === '880423' || currentUser?.id === '015cf54d-5adb-4db4-8755-c3db5960aaf9';
+                        const isUser287030 = currentUser?.referralCode === '287030' || currentUser?.id === 'acd432df-7330-4cbe-94dd-3ea34afaf8db';
+
+                        let tPlusDays = inv.payout_cycle_days || inv.tPlusDays || 1;
+                        if (isCashDividend || ((isUser901631 || isUser880423 || isUser287030) && pName.includes('cash'))) {
+                          tPlusDays = 130;
+                        }
+
                         const maxElapsedCycleMs = Math.min(tPlusDays * invMsInADay, invEnd.getTime() - invLastCollected.getTime());
                         const currentElapsedMs = Math.max(0, invNow.getTime() - invLastCollected.getTime());
 
@@ -3397,11 +4167,29 @@ function MainApp() {
 
                         const readingElapsedMs = Math.min(currentElapsedMs, maxElapsedCycleMs);
                         const dailyIncome = getDailyIncome(inv, currentUser, users, investments);
-                        const profitAccrued = (readingElapsedMs / invMsInADay) * dailyIncome;
+                        let cycleDays = inv.total_duration_days || Math.round((invEnd.getTime() - invStart.getTime()) / (1000 * 3600 * 24));
+                        let totalIncome = dailyIncome * cycleDays;
+                        if (inv.planName && inv.planName.toLowerCase() === "vip member exclusive project") {
+                          let effVipIdx = currentUser ? Math.max(currentUser.vipLevelIndex || 0, 1) : 1;
+                          let userLevelName = VIP_LEVELS[effVipIdx]?.name || "VIP1";
+                          
+                          const tier = VIP_MEMBER_EXCLUSIVE_TIERS[userLevelName];
+                          if (tier) {
+                            totalIncome = tier.totalRevenue;
+                            if (tier.dailyIncome > 0) cycleDays = tier.totalRevenue / tier.dailyIncome;
+                          }
+                        } else if (inv.planName && inv.planName.toLowerCase() === "eq equity exchange project") {
+                          let userLevelName = currentUser ? (VIP_LEVELS[currentUser.vipLevelIndex || 0]?.name || "VIP0") : "VIP0";
+                          
+                          const tier = EQUITY_EXCHANGE_TIERS[userLevelName] || { get24h: 0 };
+                          cycleDays = 1;
+                          totalIncome = tier.get24h;
+                        }
 
                         const timeToCollectMs = Math.min(Math.min(currentElapsedMs, maxElapsedCycleMs), invEnd.getTime() - invLastCollected.getTime());
-                        const isCycleComplete = currentElapsedMs >= maxElapsedCycleMs;
+                        const isCycleComplete = currentElapsedMs >= maxElapsedCycleMs || invNow >= invEnd;
                         const canCollect = inv.status === 'active' && isCycleComplete;
+                        const profitAccrued = (timeToCollectMs / invMsInADay) * dailyIncome;
 
                         return (
                           
@@ -3409,7 +4197,7 @@ function MainApp() {
   {/* 1. Full-width hero image */}
   <div className="w-full h-[120px] rounded-[10px] overflow-hidden mb-2 bg-slate-800">
     {product?.imageUrl ? (
-      <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+      <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
     ) : inv.planName.toLowerCase() === 'vip team exclusive project' ? (
       <div className="w-full h-full bg-gradient-to-r from-red-900 to-black flex items-center justify-center relative">
         <div className="flex flex-col items-center justify-center z-10">
@@ -3429,10 +4217,10 @@ function MainApp() {
   {/* 2. Top Row: Left "T+7" pill, Right: Duration Timer */}
   <div className="flex justify-between items-center mb-1">
     <div className="bg-[#FFE5E5] text-[#FF4444] px-2 py-0.5 rounded-[4px] text-[12px] font-medium">
-      T+{inv.payout_cycle_days || inv.tPlusDays || 1}
+      T+{tPlusDays}
     </div>
     <div className="flex justify-end">
-      {!isExpired ? (
+      {!canCollect && !isExpired ? (
         <div className="flex items-center gap-1 text-[8px] font-bold text-[#1A1A1A]">
           {expYears > 0 && <span>{expYears}Y</span>}
           {Math.floor(expDays/30) > 0 && <span>{Math.floor(expDays/30)}M</span>}
@@ -3486,11 +4274,7 @@ function MainApp() {
             {secondsLeft.toString().padStart(2, '0')}
           </div>
         </>
-      ) : (
-        <div className="bg-black text-white rounded-[8px] px-4 h-[32px] flex items-center justify-center font-black text-[13px] shadow-sm tracking-wider">
-          Ready
-        </div>
-      )}
+      ) : null}
     </div>
   </div>
 
@@ -3498,24 +4282,38 @@ function MainApp() {
   <div className="bg-[#E8E9FF] rounded-[10px] py-1.5 w-full mb-1">
     <div className="grid grid-cols-3 divide-x divide-[#5B5FEF]/20 w-full px-1">
       <div className="flex flex-col items-center text-center px-1 overflow-hidden">
-        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">₦{dailyIncome.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
+        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">₦{Math.max(0, Number(dailyIncome || 0)).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
         <div className="text-[#5B5FEF] text-[9px] sm:text-[10px] whitespace-nowrap">Daily income</div>
       </div>
       <div className="flex flex-col items-center text-center px-1 overflow-hidden">
-        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">{inv.total_duration_days || inv.days || Math.round((invEnd.getTime() - invStart.getTime()) / (1000 * 3600 * 24))} D</div>
+        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">{cycleDays} D</div>
         <div className="text-[#5B5FEF] text-[9px] sm:text-[10px] whitespace-nowrap">Cycle</div>
       </div>
       <div className="flex flex-col items-center text-center px-1 overflow-hidden">
-        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">₦{(dailyIncome * (inv.total_duration_days || inv.days || Math.round((invEnd.getTime() - invStart.getTime()) / (1000 * 3600 * 24)))).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
+        <div className="text-[#5B5FEF] font-semibold text-[11px] sm:text-[12px] truncate w-full">₦{Math.max(0, Number(totalIncome || 0)).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
         <div className="text-[#5B5FEF] text-[9px] sm:text-[10px] whitespace-nowrap">Total income</div>
       </div>
     </div>
   </div>
 
   {/* Full single width block below the 3-up grid for Price */}
-  <div className="bg-[#E8E9FF] rounded-[8px] py-1.5 px-3 mb-2 flex flex-col items-center justify-center text-center">
-    <div className="text-[#5B5FEF] font-bold text-[14px]">Price: ₦{inv.amount.toLocaleString()}</div>
-    <div className="text-[#5B5FEF] text-[10px] mt-0.5">Payment amount</div>
+  <div className="bg-[#E8E9FF] rounded-[8px] py-1.5 px-4 mb-2 flex justify-between items-center text-center">
+    <div className="flex flex-col items-center">
+      <div className="text-[#5B5FEF] font-bold text-[14px]">₦{Number(inv.amount || 0).toLocaleString()}</div>
+      <div className="text-[#5B5FEF] text-[10px] mt-0.5">Payment amount</div>
+    </div>
+    <div className="w-[1px] h-6 bg-[#5B5FEF]/20 mx-2"></div>
+    <div className="flex flex-col items-center">
+      <div className="text-[#5B5FEF] font-bold text-[14px]">{inv.quantity || 1} / {(() => {
+        try {
+          const product = products.find(p => p.name === inv.planName) as any;
+          if (inv.planName.toLowerCase() === 'vip member exclusive project') return 1;
+          if (product && product.maxQuota) return product.maxQuota;
+        } catch(e) {}
+        return '∞';
+      })()}</div>
+      <div className="text-[#5B5FEF] text-[10px] mt-0.5">Quota / Quantity</div>
+    </div>
   </div>
 
   {/* 5. Profit Row */}
@@ -3524,12 +4322,12 @@ function MainApp() {
                               <div className="flex items-center gap-2">
                                 <span className="text-[#1A1A1A] font-medium text-[14px]">Profit</span>
                                 <span className="text-[#FF4444] font-bold text-[18px]">
-                                  +₦{profitAccrued.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                  +₦{Math.max(0, Number(profitAccrued || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                                 </span>
                               </div>
                               
                               {canCollect ? (
-                                <button
+                                <button type="button"
                                   disabled={stagedCollections.includes(inv.id)}
                                   onClick={() => {
                                      setActiveModal("acceptJoy");
@@ -3574,7 +4372,7 @@ function MainApp() {
                       Your recent deposit was rejected. Please submit your payment proof to the manager via CS chat or Telegram for approval, then request a new deposit.
                     </span>
                   </div>
-                  <button onClick={() => {
+                  <button type="button" onClick={() => {
                     setShowRejectedBanner(false);
                     if (currentRejectedTxId) {
                       setDismissedRejectedTxId(currentRejectedTxId);
@@ -3588,7 +4386,7 @@ function MainApp() {
               {/* Profile Header */}
               <div className="flex justify-between items-center px-4 mb-5 mt-5">
                 <div className="flex items-center gap-3">
-                  <button 
+                  <button type="button" 
                     className="w-10 h-10 shrink-0 rounded-full border-[2px] border-[#7B2FFF]/50 flex items-center justify-center overflow-hidden bg-white shadow-[0_4px_15px_rgba(123,47,255,0.3)] relative group p-0 transition-transform active:scale-95"
                     onClick={() => document.getElementById('avatar-upload')?.click()}
                   >
@@ -3626,7 +4424,7 @@ function MainApp() {
                     </div>
                   </div>
                 </div>
-                <button
+                <button type="button"
                   onClick={() => setActiveModal("convidar")}
                   className="bg-[#EC4899] px-1.5 py-0.5 rounded-full flex items-center gap-0.5 text-[9px] font-bold h-[20px]"
                 >
@@ -3654,13 +4452,13 @@ function MainApp() {
 
                     {/* Middle Right: Buttons */}
                     <div className="absolute right-6 top-1/2 -translate-y-1/2 flex gap-2 z-10">
-                      <button
+                      <button type="button"
                         onClick={() => setActiveModal("deposit")}
                         className="w-[55px] bg-[#1A1A1A] text-[#FFFFFF] h-[26px] rounded-[13px] text-[8.5px] font-semibold flex items-center justify-center active:scale-95 transition-transform border-none shadow-[0_2px_8px_rgba(0,0,0,0.15)]"
                       >
                         Recharge
                       </button>
-                      <button
+                      <button type="button"
                         onClick={() => setActiveModal("withdraw")}
                         className="w-[55px] bg-[#1A1A1A] text-[#FFFFFF] h-[26px] rounded-[13px] text-[8.5px] font-semibold flex items-center justify-center active:scale-95 transition-transform border-none shadow-[0_2px_8px_rgba(0,0,0,0.15)]"
                       >
@@ -3703,7 +4501,7 @@ function MainApp() {
                       <div className="text-[16px] font-black bg-gradient-to-r from-[#FDD835] via-[#FF4FA3] to-[#4AD2FF] text-transparent bg-clip-text leading-tight w-full tracking-wide drop-shadow-[0_0_8px_rgba(255,79,163,0.3)]">
                         RESCUE PRESENTS
                       </div>
-                      <button
+                      <button type="button"
                         className="bg-gradient-to-r from-[#FF4FA3] to-[#D53F8C] text-white px-3 h-[28px] rounded-[14px] text-[7.5px] sm:text-[8px] font-bold uppercase tracking-wider flex items-center justify-center active:scale-95 transition-transform w-fit shadow-[0_2px_10px_rgba(255,79,163,0.4)] border-[0.5px] border-white/20 text-center leading-[1.2]"
                         onClick={(e) => { e.stopPropagation(); setActiveModal("redemptionCode"); }}
                       >
@@ -3764,14 +4562,14 @@ function MainApp() {
           )}
 
           {activeTab === "admin" && currentUser?.role === "admin" && (
-            <div className="pb-6 relative z-10 w-full max-w-md mx-auto">
+            <div className="pb-6 relative z-10 w-full max-w-7xl mx-auto">
               <div className="text-center py-3 pb-2 text-xl font-bold text-white tracking-widest flex items-center justify-center gap-2">
                 ADMINISTRATION
               </div>
               
               <div className="mx-4 mb-5 flex p-1 bg-white/10 backdrop-blur-md rounded-xl">
-                {(["general", "top", "transactions", "stats"] as const).map(tab => (
-                  <button
+                {(["general", "top", "transactions", "stats", "users"] as const).map(tab => (
+                  <button type="button"
                     key={tab}
                     onClick={() => setAdminSubTab(tab)}
                     className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${adminSubTab === tab ? "bg-white text-[#7B2FFF] shadow-md" : "text-white/70 hover:text-white hover:bg-white/5"}`}
@@ -3784,7 +4582,7 @@ function MainApp() {
               {adminSubTab === "general" && (
                 <>
                   <div className="mx-4 mb-4 flex flex-col gap-3">
-                <button
+                <button type="button"
                   onClick={() => setIsChatOpen(true)}
                   className="w-full bg-[#334155] text-white font-bold py-3 rounded-xl shadow-lg border border-white/10 hover:bg-[#475569] active:scale-95 transition-all text-sm tracking-wide relative flex items-center justify-center gap-2"
                 >
@@ -3824,23 +4622,22 @@ function MainApp() {
 
                 <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/10">
                   <h3 className="text-white text-sm font-bold uppercase mb-2">Set Platform Announcement</h3>
-                  <div className="flex gap-2">
-                    <input 
-                      type="text" 
+                  <div className="flex flex-col gap-2">
+                    <textarea 
                       placeholder="Enter announcement text... (leave empty to clear)"
-                      className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#7B2FFF]"
+                      className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#7B2FFF] min-h-[100px]"
                       value={localAnnouncement}
                       onChange={(e) => setLocalAnnouncement(e.target.value)}
                     />
-                    <button 
+                    <button type="button" 
                       onClick={() => { setAnnouncement(localAnnouncement || null); triggerVisualNotification("alert", "Notice", 'Announcement saved'); }}
-                      className="bg-[#7B2FFF] text-white px-4 py-2 rounded-lg text-sm font-bold active:scale-95 transition-transform"
+                      className="bg-[#7B2FFF] text-white px-4 py-3 rounded-lg text-sm font-bold active:scale-95 transition-transform w-full mt-2"
                     >
-                      Save
+                      Save Announcement
                     </button>
                   </div>
                 </div>
-                <button
+                <button type="button"
                   onClick={() => {
                     setNewProductName("");
                     setNewProductTitle("EQUINOR");
@@ -3855,8 +4652,8 @@ function MainApp() {
                     setNewProductType("general");
                         setNewProductAudienceType("all");
                     setNewProductImageUrl("");
-                    setNewProductPromoUnlock("");
-                    setNewProductPromoClosing("");
+                    setNewProductPromoUnlock({ d: "", h: "", m: "", s: "" });
+                    setNewProductPromoClosing({ d: "", h: "", m: "", s: "" });
                     setActiveModal("addProduct");
                   }}
                   className="w-full bg-gradient-to-r from-[#00D4FF] to-[#7B2FF7] text-white font-bold py-3 rounded-xl shadow-lg hover:opacity-90 active:scale-95 transition-all text-sm tracking-wide"
@@ -3883,7 +4680,7 @@ function MainApp() {
                 <div className="bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 overflow-hidden shrink-0 mt-2">
                   <div className="p-4 border-b border-white/10 flex justify-between items-center text-sm">
                     <h3 className="text-white font-bold uppercase tracking-wider">Deposit Accounts (NGN)</h3>
-                    <button 
+                    <button type="button" 
                       onClick={() => setActiveModal("addDepositAccount")}
                       className="bg-[#7B2FF7] text-white px-3 py-1 rounded text-xs font-bold active:scale-95 transition-transform"
                     >
@@ -3902,7 +4699,7 @@ function MainApp() {
                               <div className="text-white/80 text-xs mt-0.5">{account.accountName}</div>
                               <div className="text-[#00D4FF] text-xs font-mono font-bold mt-1">{account.accountNumber}</div>
                             </div>
-                            <button
+                            <button type="button"
                               onClick={() => {
                                 if (window.confirm("Delete this deposit account?")) {
                                   deleteSystemDepositAccount(account.id);
@@ -3927,8 +4724,14 @@ function MainApp() {
                     {products.filter(p => p.type !== 'redemption_code').map(p => (
                       <div key={p.id} className="flex flex-col bg-white/5 p-3 rounded-xl border border-white/5 gap-2">
                         <div className="flex justify-between items-start">
-                          <div>
-                            <div className="text-white font-black text-[18px]">{p.name}</div>
+                          <div className="flex gap-3 items-center">
+                            {p.imageUrl && (
+                              <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-slate-800">
+                                <img src={p.imageUrl} className="w-full h-full object-cover" alt="product" referrerPolicy="no-referrer" />
+                              </div>
+                            )}
+                            <div>
+                              <div className="text-white font-black text-[18px]">{p.name}</div>
                             <div className="flex flex-wrap gap-2 mt-1">
                               <span className="text-[10px] bg-[#00D4FF]/20 text-[#00D4FF] px-2 py-0.5 rounded uppercase font-black">{p.type}</span>
                               <span className="text-[10px] bg-white/10 text-white px-2 py-0.5 rounded font-black">{p.roi}% ROI</span>
@@ -3939,6 +4742,7 @@ function MainApp() {
                               {getAudienceType(p) !== 'all' ? <span className="text-[10px] bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded font-black uppercase">{getAudienceType(p)} Only</span> : null}
                             </div>
                           </div>
+                          </div>
                         </div>
                         {p.promotionalUnlockDate && (
                           <div className="text-[10px] text-yellow-400 mt-1">Unlock: {new Date(p.promotionalUnlockDate).toLocaleString()}</div>
@@ -3947,7 +4751,7 @@ function MainApp() {
                           <div className="text-[10px] text-red-400 mt-1">Closes: {new Date(p.promoClosingDate).toLocaleString()}</div>
                         )}
                         <div className="flex gap-2 mt-1">
-                          <button
+                          <button type="button"
                             onClick={() => {
                               setEditingProduct(p);
                               setNewProductName(p.name);
@@ -4000,7 +4804,7 @@ function MainApp() {
                           >
                             Edit
                           </button>
-                          <button
+                          <button type="button"
                             onClick={() => {
                               deleteProduct(p.id);
                             }}
@@ -4041,7 +4845,7 @@ function MainApp() {
                   <div className="flex flex-col gap-2 mt-2">
                     <div className="flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/10">
                       <span className="text-white text-sm font-bold">Show WhatsApp CS Icon</span>
-                      <button
+                      <button type="button"
                         onClick={() => updateShowCSIcon(!showCSIcon)}
                         className={`w-10 h-6 rounded-full p-1 transition-colors ${showCSIcon ? 'bg-[#7B2FFF]' : 'bg-white/20'}`}
                       >
@@ -4050,7 +4854,7 @@ function MainApp() {
                     </div>
                     <div className="flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/10">
                       <span className="text-white text-sm font-bold">Show In-App Chat Icon</span>
-                      <button
+                      <button type="button"
                         onClick={() => updateShowInAppCS(!showInAppCS)}
                         className={`w-10 h-6 rounded-full p-1 transition-colors ${showInAppCS ? 'bg-[#7B2FFF]' : 'bg-white/20'}`}
                       >
@@ -4074,7 +4878,7 @@ function MainApp() {
                       value={userSearchQuery}
                       className="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white text-sm focus:outline-none focus:border-[#7B2FFF]"
                     />
-                    <button 
+                    <button type="button" 
                       onClick={() => setShowUserFilters(!showUserFilters)}
                       className={`px-3 py-2 rounded-xl border flex items-center justify-center transition-colors ${showUserFilters ? 'bg-[#7B2FFF] border-[#7B2FFF] text-white' : 'bg-white/5 border-white/20 text-white/70'}`}
                     >
@@ -4152,19 +4956,20 @@ function MainApp() {
 
                     // Active Investments Filter
                     if (userFilterHasActiveInvestments !== "all") {
-                      const hasActive = investments.some(inv => inv.userId === u.id && inv.status === 'active');
+                      const hasActive = investments.some(inv => inv.userId === u.id && inv.status === 'active') ||
+                                        transactions.some(t => t.userId === u.id && t.type === 'deposit' && t.status === 'approved');
                       if (userFilterHasActiveInvestments === "yes" && !hasActive) return false;
                       if (userFilterHasActiveInvestments === "no" && hasActive) return false;
                     }
 
                     // Date Filters
                     if (userFilterRegisteredAfter) {
-                      const uDate = new Date(u.registeredAt || 0);
+                      const uDate = new Date(u.createdAt || 0);
                       const filterDate = new Date(userFilterRegisteredAfter);
                       if (uDate < filterDate) return false;
                     }
                     if (userFilterRegisteredBefore) {
-                      const uDate = new Date(u.registeredAt || 0);
+                      const uDate = new Date(u.createdAt || 0);
                       const filterDate = new Date(userFilterRegisteredBefore);
                       // Set to end of day
                       filterDate.setHours(23, 59, 59, 999);
@@ -4182,7 +4987,7 @@ function MainApp() {
                             <span className="text-[10px] bg-[#7B2FF7]/20 text-[#D8B4FE] px-2 py-0.5 rounded font-bold">Balance: {formatCurrency(u.balance || 0)}</span>
                             <span className="text-[10px] bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded font-bold">Deposits: {formatCurrency(transactions.filter(t => t.userId === u.id && t.type === 'deposit' && t.status === 'approved').reduce((sum, tx) => sum + tx.amount, 0))}</span>
                             <span className="text-[10px] bg-pink-500/20 text-pink-300 px-2 py-0.5 rounded font-bold">Withdrawn: {formatCurrency(transactions.filter(t => t.userId === u.id && t.type === 'withdrawal' && t.status === 'approved').reduce((sum, tx) => sum + tx.amount, 0))}</span>
-                            <span className="text-[10px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded font-bold">Referrals: {users.filter(x => x.referredBy === u.referralCode).length}</span>
+                            <span className="text-[10px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded font-bold">Team: {(() => { const t = getTeamLevels(u, users); return t.levelA.length + t.levelB.length + t.levelC.length; })()}</span>
                             <span className="text-[10px] bg-yellow-500/20 text-yellow-400 px-2 py-0.5 rounded font-bold">Products: {investments.filter(x => x.userId === u.id && x.status === 'active').length}</span>
                             <span className="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded font-bold">Expired: {investments.filter(x => x.userId === u.id && x.status === 'completed').length}</span>
                             <span className="text-[10px] bg-white/10 text-white px-2 py-0.5 rounded font-bold">VIP {u.vipLevelIndex || 0}</span>
@@ -4193,7 +4998,7 @@ function MainApp() {
                         </div>
                       </div>
                       <div className="flex gap-2 mt-1">
-                        <button
+                        <button type="button"
                           onClick={async () => {
                             const newPass = window.prompt(`Enter new password for ${u.name || u.phone} (leave empty to clear):`);
                             if (newPass !== null) {
@@ -4205,7 +5010,7 @@ function MainApp() {
                         >
                           Reset Pass
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => {
                             const deltaStr = window.prompt(`Enter amount to add (positive) or subtract (negative) for ${u.name || u.phone}:`);
                             if (deltaStr !== null) {
@@ -4222,12 +5027,14 @@ function MainApp() {
                         >
                           Adjust Bal
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => {
                                 if (u.disabled) {
                                    enableUser(u.id);
                                 } else {
-                                   disableUser(u.id);
+                                   if (window.confirm(`⚠️ CONFIRM ACCOUNT DISABLE\n\nAre you sure you want to DISABLE user account for ${u.name || u.phone} (ID: ${u.referralCode || u.id})?\n\nThis will prevent the user from logging in.`)) {
+                                     disableUser(u.id);
+                                   }
                                 }
                           }}
                           className={`flex-1 ${u.disabled ? 'bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400' : 'bg-red-500/20 hover:bg-red-500/40 text-red-400'} py-1.5 rounded-lg text-xs font-bold transition-colors`}
@@ -4236,7 +5043,7 @@ function MainApp() {
                         </button>
                       </div>
                       <div className="flex gap-2 mt-1">
-                        <button
+                        <button type="button"
                           onClick={() => {
                                 if (u.withdrawalRestricted) {
                                    restrictUserWithdrawals(u.id, false);
@@ -4248,6 +5055,23 @@ function MainApp() {
                         >
                           {u.withdrawalRestricted ? 'Allow Wthd' : 'Restrict Wthd'}
                         </button>
+                        <button type="button"
+                          onClick={() => {
+                            const vipStr = window.prompt(`Enter VIP level index (0-${VIP_LEVELS.length - 1}) for ${u.name || u.phone}:`, (u.vipLevelIndex || 0).toString());
+                            if (vipStr !== null) {
+                              const level = parseInt(vipStr, 10);
+                              if (!isNaN(level) && level >= 0 && level < VIP_LEVELS.length) {
+                                adminUpdateUserVipLevel(u.id, level);
+                                triggerVisualNotification("alert", "Notice", `VIP level updated to VIP${level}.`);
+                              } else {
+                                triggerVisualNotification("alert", "Notice", "Invalid VIP level.");
+                              }
+                            }
+                          }}
+                          className="flex-1 bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 py-1.5 rounded-lg text-[10px] font-bold transition-colors uppercase"
+                        >
+                          Adjust VIP
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -4256,10 +5080,20 @@ function MainApp() {
 
               <div className="mx-4 mb-5 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 overflow-hidden shrink-0">
                 <div className="p-4 border-b border-white/10 flex justify-between items-center text-sm">
-                  <h3 className="text-white font-bold uppercase tracking-wider">Redemption Codes</h3>
+                  <h3 className="text-white font-bold uppercase tracking-wider flex items-center gap-2">
+                    🎁 Redemption Codes Management
+                  </h3>
+                  <span className="text-xs text-[#00D4FF] font-semibold">Total: {allRedemptionCodes.length}</span>
                 </div>
                 <div className="p-4 flex flex-col gap-3">
                   <div className="flex flex-col gap-2">
+                    <input 
+                      type="text" 
+                      placeholder="Custom Code (Optional, e.g. BONUS500)" 
+                      value={customRedemptionCode}
+                      onChange={(e) => setCustomRedemptionCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                      className="w-full bg-white/5 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-white/50 text-sm focus:outline-none focus:border-[#00D4FF] uppercase tracking-wider font-mono"
+                    />
                     <input 
                       type="number" 
                       placeholder="Amount (₦)" 
@@ -4286,7 +5120,7 @@ function MainApp() {
                     <div className="flex gap-2">
                       <input 
                         type="number" 
-                        placeholder="Validity (minutes)" 
+                        placeholder="Validity (minutes, 0 = Never Expire)" 
                         value={newRedemptionValidity}
                         onChange={(e) => setNewRedemptionValidity(e.target.value)}
                         className="flex-1 bg-white/5 border border-white/20 rounded-xl px-3 py-2 text-white placeholder-white/50 text-sm focus:outline-none focus:border-[#00D4FF] min-w-0"
@@ -4294,52 +5128,55 @@ function MainApp() {
                       <button 
                         onClick={async () => {
                           const amt = Number(newRedemptionAmount);
-                          const min = Number(newRedemptionMin);
-                          const max = Number(newRedemptionMax);
-                          const valid = Number(newRedemptionValidity);
-                          if (amt > 0 && min > 0 && max >= min && valid > 0) {
-                            // Generate 6 character alphanumeric code
-                            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-                            let code = '';
-                            for (let i = 0; i < 6; i++) {
-                              code += chars.charAt(Math.floor(Math.random() * chars.length));
+                          const min = Number(newRedemptionMin) || 1;
+                          const max = Number(newRedemptionMax) || 1;
+                          const valid = newRedemptionValidity === "" ? 1440 : Number(newRedemptionValidity);
+                          if (amt > 0 && min > 0 && max >= min && valid >= 0) {
+                            let code = customRedemptionCode.trim().toUpperCase();
+                            if (!code) {
+                              const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+                              for (let i = 0; i < 6; i++) {
+                                code += chars.charAt(Math.floor(Math.random() * chars.length));
+                              }
                             }
                             const success = await addProduct({
                               name: code,
                               title: '[]',
                               type: 'redemption_code',
-                              roi: Date.now(), // Store createdAt in roi
-                              min: amt, // Store amount in min
-                              days: min, // Store minClaims in days
-                              tPlusDays: valid, // validityMinutes
+                              roi: Date.now(),
+                              min: amt,
+                              days: min,
+                              tPlusDays: valid,
                               maxQuota: max
                             });
                             if (success) {
+                              setCustomRedemptionCode("");
                               setNewRedemptionAmount("");
                               setAdminGeneratedCode(code);
                             }
                           } else {
-                            triggerVisualNotification("alert", "Notice", "Please enter valid amounts (Max >= Min > 0, Validity > 0)");
+                            triggerVisualNotification("alert", "Notice", "Please enter valid parameters (Amount > 0, Max >= Min > 0, Validity >= 0)");
                           }
                         }}
                         className="shrink-0 bg-gradient-to-r from-[#7B2FF7] to-[#00D4FF] text-white px-4 py-2 rounded-xl font-bold text-sm shadow-md active:scale-95 transition-transform"
                       >
-                        Generate
+                        Create Code
                       </button>
                     </div>
                   </div>
+
                   {adminGeneratedCode && (
-                    <div className="mt-4 bg-gradient-to-r from-[#7B2FF7]/20 to-[#00D4FF]/20 border border-[#00D4FF]/30 rounded-xl p-4 flex flex-col items-center shadow-lg relative">
+                    <div className="mt-2 bg-gradient-to-r from-[#7B2FF7]/20 to-[#00D4FF]/20 border border-[#00D4FF]/30 rounded-xl p-4 flex flex-col items-center shadow-lg relative">
                       <button 
                         onClick={() => setAdminGeneratedCode(null)}
                         className="absolute top-2 right-2 text-white/50 hover:text-white"
                       >
                         <X size={16} />
                       </button>
-                      <span className="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">Generated Code</span>
+                      <span className="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">New Code Created</span>
                       <div className="flex items-center gap-3 bg-black/40 px-4 py-2 rounded-lg border border-white/10 w-full justify-between">
                         <code className="text-[#00D4FF] font-bold text-2xl tracking-widest">{adminGeneratedCode}</code>
-                        <button
+                        <button type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(adminGeneratedCode);
                             triggerVisualNotification("alert", "Notice", "Code copied to clipboard!");
@@ -4352,37 +5189,97 @@ function MainApp() {
                       </div>
                     </div>
                   )}
-                  {validRedemptionCodes.length > 0 && (
-                    <div className="mt-2 space-y-2">
-                      <div className="text-xs text-white/50 font-bold uppercase">Active Codes:</div>
-                      {validRedemptionCodes.map(c => {
-                        const isExpired = Date.now() > c.createdAt + (c.validityMinutes * 60 * 1000);
+
+                  {allRedemptionCodes.length > 0 && (
+                    <div className="mt-3 space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
+                      <div className="text-xs text-white/50 font-bold uppercase tracking-wider flex justify-between">
+                        <span>All Redemption Codes ({allRedemptionCodes.length}):</span>
+                      </div>
+                      {allRedemptionCodes.map(c => {
+                        const isExpired = c.validityMinutes > 0 && Date.now() > c.createdAt + (c.validityMinutes * 60 * 1000);
                         const isMaxedOut = c.claimedBy.length >= c.maxClaims;
+                        const statusTag = isExpired ? 'Expired' : (isMaxedOut ? 'Limit Reached' : 'Active');
+                        const statusColor = isExpired ? 'bg-red-500/20 text-red-400 border-red-500/30' : (isMaxedOut ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30');
+
                         return (
-                          <div key={c.code} className={`flex flex-col bg-white/5 p-3 rounded-xl border border-white/10 shadow-sm relative ${isExpired || isMaxedOut ? 'opacity-50' : ''}`}>
-                            <div className="flex justify-between items-center mb-2">
+                          <div key={c.id || c.code} className="flex flex-col bg-white/5 p-3.5 rounded-xl border border-white/10 shadow-sm relative gap-2">
+                            <div className="flex justify-between items-center">
                               <div className="flex items-center gap-2">
-                                <code className="text-[#00D4FF] font-bold text-lg tracking-widest bg-black/20 px-2 py-1 rounded">{c.code}</code>
-                                <button
+                                <code className="text-[#00D4FF] font-bold text-lg tracking-widest bg-black/40 px-2.5 py-1 rounded-lg border border-white/10 font-mono">{c.code}</code>
+                                <button type="button"
                                   onClick={() => {
                                     navigator.clipboard.writeText(c.code);
-                                    triggerVisualNotification("alert", "Notice", "Code copied to clipboard!");
+                                    triggerVisualNotification("alert", "Notice", `Code ${c.code} copied!`);
                                   }}
                                   className="bg-white/10 hover:bg-white/20 text-white p-1.5 rounded transition-colors active:scale-95"
-                                  title="Copy to clipboard"
+                                  title="Copy code"
                                 >
                                   <Copy className="w-4 h-4" />
                                 </button>
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusColor}`}>
+                                  {statusTag}
+                                </span>
                               </div>
-                              <span className="text-white font-bold text-base">₦ {c.amount.toLocaleString()}</span>
+                              <span className="text-white font-bold text-base">₦ {Number(c.amount || 0).toLocaleString()}</span>
                             </div>
-                            <div className="flex justify-between items-center text-xs text-white/60">
-                              <span>Claims: <span className="text-white">{c.claimedBy.length}/{c.maxClaims}</span> {c.minClaims > 1 ? `(Min: ${c.minClaims})` : ''}</span>
-                              <span>{c.validityMinutes}m {isExpired ? '(Expired)' : ''}</span>
+
+                            <div className="flex justify-between items-center text-xs text-white/60 bg-black/20 p-2 rounded-lg">
+                              <span>Claims: <strong className="text-white">{c.claimedBy.length} / {c.maxClaims}</strong></span>
+                              <span>Validity: <strong className="text-white">{c.validityMinutes === 0 ? 'Unlimited' : `${c.validityMinutes}m`}</strong></span>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
+                              <button type="button"
+                                onClick={async () => {
+                                  await editProduct(c.id, { roi: Date.now(), tPlusDays: 1440 });
+                                  triggerVisualNotification("alert", "Notice", `Extended ${c.code} validity by 24h!`);
+                                }}
+                                className="bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 px-2 py-1 rounded text-[11px] font-bold transition-colors"
+                              >
+                                ⏳ +24h
+                              </button>
+                              <button type="button"
+                                onClick={async () => {
+                                  await editProduct(c.id, { roi: Date.now(), tPlusDays: 0 });
+                                  triggerVisualNotification("alert", "Notice", `${c.code} set to Never Expire!`);
+                                }}
+                                className="bg-blue-500/20 hover:bg-blue-500/40 text-blue-300 px-2 py-1 rounded text-[11px] font-bold transition-colors"
+                              >
+                                ♾️ Never Expire
+                              </button>
+                              <button type="button"
+                                onClick={async () => {
+                                  await editProduct(c.id, { maxQuota: c.maxClaims + 5 });
+                                  triggerVisualNotification("alert", "Notice", `Increased ${c.code} limit to ${c.maxClaims + 5}!`);
+                                }}
+                                className="bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 px-2 py-1 rounded text-[11px] font-bold transition-colors"
+                              >
+                                ➕ +5 Claims
+                              </button>
+                              <button type="button"
+                                onClick={async () => {
+                                  await editProduct(c.id, { title: '[]' });
+                                  triggerVisualNotification("alert", "Notice", `Reset claims for ${c.code}!`);
+                                }}
+                                className="bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 px-2 py-1 rounded text-[11px] font-bold transition-colors"
+                              >
+                                🔄 Reset Claims
+                              </button>
+                              <button type="button"
+                                onClick={async () => {
+                                  if (confirm(`Delete redemption code ${c.code}?`)) {
+                                    deleteProduct(c.id);
+                                    triggerVisualNotification("alert", "Notice", `Deleted code ${c.code}`);
+                                  }
+                                }}
+                                className="bg-red-500/20 hover:bg-red-500/40 text-red-300 px-2 py-1 rounded text-[11px] font-bold transition-colors ml-auto"
+                              >
+                                🗑️ Delete
+                              </button>
                             </div>
                           </div>
                         );
-;                      })}
+                      })}
                     </div>
                   )}
                 </div>
@@ -4391,20 +5288,45 @@ function MainApp() {
               <div className="mx-4 mb-5 space-y-4">
                 <div className="flex justify-between items-center px-1">
                   <h3 className="text-white/80 font-bold uppercase text-sm tracking-wider">Pending Requests</h3>
-                  <button 
+                  <button type="button" 
                     onClick={() => window.dispatchEvent(new Event('storage')) || window.location.reload()} 
                     className="bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-full text-xs font-bold border border-indigo-500/30 hover:bg-indigo-500/40 active:scale-95 transition-all"
                   >
                     REFRESH
                   </button>
                 </div>
-                {transactions.filter(t => t.status === "pending").length === 0 && (
-                  <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 text-center text-white/50 border border-white/10">
-                    No pending transactions to review.
-                  </div>
-                )}
-                
-                {transactions.filter(t => t.status === "pending").map((tx, idx) => (
+                {(() => {
+                  let pendingTx = transactions.filter(t => t.status === "pending");
+                  if (adminPendingSearch.trim()) {
+                    const query = adminPendingSearch.toLowerCase().trim();
+                    pendingTx = pendingTx.filter(tx => {
+                      const txUser = users.find(u => u.id === tx.userId);
+                      return (
+                        txUser?.referralCode?.toLowerCase().includes(query) || 
+                        txUser?.phone?.toLowerCase().includes(query) || 
+                        tx.userId.toLowerCase().includes(query)
+                      );
+                    });
+                  }
+                  
+                  return (
+                    <>
+                      <div className="bg-white/10 p-2 rounded-xl backdrop-blur-md">
+                        <input
+                          type="text"
+                          placeholder="Search ID or Phone..."
+                          value={adminPendingSearch}
+                          onChange={(e) => setAdminPendingSearch(e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#7B2FFF]"
+                        />
+                      </div>
+                      
+                      {pendingTx.length === 0 ? (
+                        <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 text-center text-white/50 border border-white/10">
+                          No pending transactions to review.
+                        </div>
+                      ) : (
+                        pendingTx.map((tx, idx) => (
                   <div key={tx.id || idx} className="bg-white rounded-2xl p-4 shadow-lg flex flex-col gap-3">
                     <div className="flex justify-between items-center text-sm border-b border-slate-100 pb-2">
                       <div className={`font-bold uppercase tracking-wider ${tx.type === "deposit" ? "text-[#00D4FF]" : "text-[#F472B6]"}`}>
@@ -4416,23 +5338,61 @@ function MainApp() {
                     </div>
                     
                     <div className="flex flex-col gap-1 text-black">
-                      <div className="text-2xl font-bold">{formatCurrency(tx.amount)}</div>
-                      <div className="text-sm text-slate-500">
-                        Main ID: <span className="font-bold text-[#7B2FF7]">{users.find(u => u.id === tx.userId)?.referralCode || 'N/A'}</span>
-                        <span className="mx-2">|</span>
-                        Phone: <span className="font-bold text-slate-700">{users.find(u => u.id === tx.userId)?.phone || 'N/A'}</span>
-                      </div>
+                      {tx.type === "withdrawal" ? (
+                        <div className="bg-gradient-to-r from-pink-50 to-purple-50 p-3 rounded-xl border border-pink-200/80 flex flex-col gap-1.5 shadow-sm my-1">
+                          <div className="flex justify-between items-center text-xs text-slate-600 font-medium">
+                            <span>Requested Amount:</span>
+                            <span className="font-bold text-slate-900">{formatCurrency(tx.amount)}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-xs text-pink-600 font-semibold">
+                            <span>12% Service Charge:</span>
+                            <span className="font-bold text-pink-600">- {formatCurrency(tx.amount * 0.12)}</span>
+                          </div>
+                          <div className="border-t border-pink-200/80 pt-1.5 flex justify-between items-center">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Net Payout Amount:</span>
+                            <span className="text-xl font-black text-emerald-600">{formatCurrency(tx.amount * 0.88)}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-2xl font-bold">{formatCurrency(tx.amount)}</div>
+                      )}
+                      
+                      {/* User Info Badges for Admin */}
+                      {(() => {
+                        const txUser = users.find(u => u.id === tx.userId);
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5 my-1">
+                            <div className="bg-purple-100 text-[#7B2FFF] border border-purple-200 px-2.5 py-0.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                              <span className="text-purple-400 font-normal">ID:</span>
+                              <span className="font-mono">{txUser?.referralCode || tx.userId}</span>
+                            </div>
+                            <div className="bg-slate-100 text-slate-800 border border-slate-200 px-2.5 py-0.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                              <span className="text-slate-400 font-normal">Phone:</span>
+                              <span>{txUser?.phone || 'N/A'}</span>
+                            </div>
+                            {txUser?.name && (
+                              <div className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-lg text-xs font-bold">
+                                {txUser.name}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       {tx.type === "withdrawal" && (
                         <div className="mt-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                           <div className="text-xs text-slate-400 font-bold uppercase mb-1 flex justify-between items-center">
-                            <span>Bank Info</span>
+                            <span>Withdrawal Destination Bank Info</span>
+                            <span className="text-[10px] bg-[#7B2FFF] text-white px-2 py-0.5 rounded font-bold">
+                              ID: {users.find(u => u.id === tx.userId)?.referralCode || 'N/A'}
+                            </span>
                           </div>
                           <div className="text-sm font-semibold">{tx.bankDetails?.bankName || users.find(u => u.id === tx.userId)?.bankDetails?.bankName || 'N/A'}</div>
                           <div className="flex justify-between items-center mt-1">
                             <div className="text-sm font-bold text-slate-800">{tx.bankDetails?.accountName || users.find(u => u.id === tx.userId)?.bankDetails?.accountName || 'No Name Provided'}</div>
-                            <div className="text-xs text-[#7B2FF7] font-bold">ID: {users.find(u => u.id === tx.userId)?.referralCode || 'N/A'}</div>
+                            <div className="text-xs text-slate-500 font-medium">Phone: <strong className="text-slate-800">{users.find(u => u.id === tx.userId)?.phone || 'N/A'}</strong></div>
                           </div>
-                          <div className="text-sm font-mono tracking-widest flex items-center justify-between mt-1 bg-slate-200/50 p-2 rounded-lg">
+                          <div className="text-sm font-mono tracking-widest flex items-center justify-between mt-1.5 bg-slate-200/50 p-2 rounded-lg border border-slate-300/50">
                             <span>{tx.bankDetails?.accountNumber || users.find(u => u.id === tx.userId)?.bankDetails?.accountNumber || 'N/A'}</span>
                             <button 
                               onClick={() => {
@@ -4482,35 +5442,120 @@ function MainApp() {
                           )}
                         </div>
                       )}
+
+                      {tx.type === "deposit" && (
+                        <div className="bg-gradient-to-br from-purple-900/40 via-indigo-900/30 to-slate-900/60 p-3 rounded-xl border border-purple-500/30 text-xs space-y-2 mt-2">
+                          <div className="flex items-center justify-between font-bold text-purple-200">
+                            <span className="flex items-center gap-1 text-[11px]">👥 Team ABC Commission (Generated)</span>
+                            <span className="text-emerald-400 font-extrabold text-xs">{formatCurrency(tx.amount * 0.12)}</span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                            <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                              <div className="text-white/60 text-[9px] uppercase font-semibold">Level A (10%)</div>
+                              <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.10)}</div>
+                            </div>
+                            <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                              <div className="text-white/60 text-[9px] uppercase font-semibold">Level B (1%)</div>
+                              <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.01)}</div>
+                            </div>
+                            <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                              <div className="text-white/60 text-[9px] uppercase font-semibold">Level C (1%)</div>
+                              <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.01)}</div>
+                            </div>
+                          </div>
+                          <p className="text-[10px] text-purple-200/80 leading-snug">
+                            ✨ Inviting new friends builds Team A, B, and C to earn continuous 10% + 1% + 1% product purchase commissions!
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Account Search & History section on card */}
+                      <UserAccountHistoryCardSection
+                        txUserId={tx.userId}
+                        users={users}
+                        investments={investments}
+                        commissions={commissions}
+                        transactions={transactions}
+                        products={rawProducts || products}
+                        formatCurrency={formatCurrency}
+                      />
                     </div>
                     
                     <div className="flex flex-wrap gap-2 mt-2">
-                      <button
+                      <button type="button"
                         onClick={() => approveTransaction(tx.id)}
-                        className="flex-1 min-w-[100px] bg-emerald-500 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm"
+                        className="flex-1 min-w-[100px] bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm shadow-sm"
                       >
                         <Check className="w-4 h-4" /> Approve
                       </button>
-                      <button
+                      <button type="button"
                         onClick={() => rejectTransaction(tx.id)}
-                        className="flex-1 min-w-[100px] bg-red-500 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm"
+                        className="flex-1 min-w-[100px] bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm shadow-sm"
                       >
                         <X className="w-4 h-4" /> Reject
                       </button>
-                      <button
+
+                      {/* CS Chat button on Withdrawal & Deposit cards */}
+                      {tx.type === "withdrawal" && (
+                        <button type="button"
+                          onClick={() => {
+                            setAdminChatUserContext(tx.userId);
+                            setIsChatOpen(true);
+                          }}
+                          className="w-full bg-[#7B2FFF] hover:bg-[#6821E0] text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
+                        >
+                          <MessageSquare className="w-4 h-4" /> Open CS Chat with User
+                        </button>
+                      )}
+                      {tx.type === "deposit" && (
+                        <button type="button"
+                          onClick={() => {
+                            setAdminChatUserContext(tx.userId);
+                            setIsChatOpen(true);
+                            sendChatMessage("Please upload the payment receipt for your deposit of ₦" + Number(tx.amount || 0).toLocaleString() + " for approval.", tx.userId);
+                          }}
+                          className="w-full bg-[#3B82F6] hover:bg-[#2563EB] text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
+                        >
+                          <MessageSquare className="w-4 h-4" /> Request Receipt / CS Chat
+                        </button>
+                      )}
+
+                      {tx.type === "deposit" && (
+                        <button type="button"
+                          onClick={() => setSelectedReceiptTx(tx)}
+                          className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
+                        >
+                          <Printer className="w-4 h-4" /> Print / View Official Receipt
+                        </button>
+                      )}
+
+                      <button type="button"
+                        onClick={() => shareTxToTelegram(tx, users)}
+                        className="w-full bg-[#0088cc] hover:bg-[#0077b3] text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
+                      >
+                        <TelegramIcon className="w-4 h-4" /> Share Card on Telegram
+                      </button>
+
+                      <button type="button"
                         onClick={() => {
-                             rejectTransaction(tx.id);
-                             disableUser(tx.userId);
+                             if (window.confirm("⚠️ CONFIRM ACCOUNT DISABLE\n\nAre you sure you want to REJECT this transaction and DISABLE this user account?\n\nThis action will block the user from logging in.")) {
+                               rejectTransaction(tx.id);
+                               disableUser(tx.userId);
+                             }
                         }}
                         className="w-full bg-[#1C0F3F] text-red-400 font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform border border-red-500/30 text-sm"
                       >
-                        <X className="w-4 h-4" /> Disable User
+                        <X className="w-4 h-4" /> Reject & Disable User
                       </button>
                     </div>
                   </div>
-                ))}
+                ))
+              )}
+            </>
+          );
+        })()}
 
-                {transactions.filter(t => t.status !== "pending").length > 0 && (
+        {transactions.filter(t => t.status !== "pending").length > 0 && (
                   <div className="mt-8">
                     <h3 className="text-slate-200 font-bold text-sm mb-3 uppercase tracking-wider pl-1">Recent History</h3>
                     <div className="bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 overflow-hidden text-white/80 shrink-0">
@@ -4572,6 +5617,60 @@ function MainApp() {
                               )}
                             </div>
                           )}
+
+                          {tx.type === "deposit" && (
+                            <div className="bg-gradient-to-br from-purple-900/40 via-indigo-900/30 to-slate-900/60 p-3 rounded-xl border border-purple-500/30 text-xs space-y-2 mt-2">
+                              <div className="flex items-center justify-between font-bold text-purple-200">
+                                <span className="flex items-center gap-1 text-[11px]">👥 Team ABC Commission (Generated)</span>
+                                <span className="text-emerald-400 font-extrabold text-xs">{formatCurrency(tx.amount * 0.12)}</span>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level A (10%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.10)}</div>
+                                </div>
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level B (1%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.01)}</div>
+                                </div>
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level C (1%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(tx.amount * 0.01)}</div>
+                                </div>
+                              </div>
+                              <p className="text-[10px] text-purple-200/80 leading-snug">
+                                ✨ Inviting new friends builds Team A, B, and C to earn continuous 10% + 1% + 1% product purchase commissions!
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Account Search & History section on card */}
+                          <UserAccountHistoryCardSection
+                            txUserId={tx.userId}
+                            users={users}
+                            investments={investments}
+                            commissions={commissions}
+                            transactions={transactions}
+                            products={rawProducts || products}
+                            formatCurrency={formatCurrency}
+                          />
+
+                          <div className="flex gap-2 mt-2">
+                            {tx.type === "deposit" && (
+                              <button type="button"
+                                onClick={() => setSelectedReceiptTx(tx)}
+                                className="flex-1 bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 font-bold py-1.5 px-3 rounded-lg border border-emerald-500/40 flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs"
+                              >
+                                <Printer className="w-3.5 h-3.5" /> Print Receipt
+                              </button>
+                            )}
+                            <button type="button"
+                              onClick={() => shareTxToTelegram(tx, users)}
+                              className="flex-1 bg-[#0088cc]/20 hover:bg-[#0088cc]/30 text-[#0088cc] font-bold py-1.5 px-3 rounded-lg border border-[#0088cc]/30 flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs"
+                            >
+                              <TelegramIcon className="w-3.5 h-3.5" /> Share Card
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -4625,13 +5724,13 @@ function MainApp() {
                     <div className="p-2 space-y-2 max-h-[400px] overflow-y-auto">
                        {[...users]
                          .sort((a, b) => {
-                            const aRef = users.filter(x => x.referredBy === a.referralCode).length;
-                            const bRef = users.filter(x => x.referredBy === b.referralCode).length;
+                            const aRef = getTeamLevels(a, users).levelA.length;
+                            const bRef = getTeamLevels(b, users).levelA.length;
                             return bRef - aRef;
-   ;                      })
+                         })
                          .slice(0, 50)
                          .map((u, i) => {
-                            const refCount = users.filter(x => x.referredBy === u.referralCode).length;
+                            const refCount = getTeamLevels(u, users).levelA.length;
                             if (refCount === 0) return null;
                             return (
                               <div key={u.id} className="flex flex-col bg-white/5 p-3 rounded-xl border border-white/5 gap-2">
@@ -4658,9 +5757,9 @@ function MainApp() {
               {adminSubTab === "transactions" && (
                 <div className="mx-4 mb-5 space-y-4">
                   <div className="flex justify-center gap-2 bg-white/10 p-1 rounded-lg backdrop-blur-sm mx-auto max-w-fit">
-                     <button onClick={() => setTxPeriod("all")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
-                     <button onClick={() => setTxPeriod("weekly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "weekly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Weekly</button>
-                     <button onClick={() => setTxPeriod("monthly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "monthly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Monthly</button>
+                     <button type="button" onClick={() => setTxPeriod("all")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
+                     <button type="button" onClick={() => setTxPeriod("weekly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "weekly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Weekly</button>
+                     <button type="button" onClick={() => setTxPeriod("monthly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "monthly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Monthly</button>
                   </div>
                   
                   {(() => {
@@ -4673,12 +5772,33 @@ function MainApp() {
                         const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
                         filteredTx = filteredTx.filter(t => new Date(t.date) >= monthAgo);
                      }
+                     
+                     if (adminTxRecordSearch.trim()) {
+                        const query = adminTxRecordSearch.toLowerCase().trim();
+                        filteredTx = filteredTx.filter(tx => {
+                           const txUser = users.find(u => u.id === tx.userId);
+                           return (
+                             txUser?.referralCode?.toLowerCase().includes(query) ||
+                             txUser?.phone?.toLowerCase().includes(query) ||
+                             tx.userId.toLowerCase().includes(query)
+                           );
+                        });
+                     }
 
                      const totalDep = filteredTx.filter(t => t.type === "deposit").reduce((s,t) => s+t.amount, 0);
                      const totalWith = filteredTx.filter(t => t.type === "withdrawal").reduce((s,t) => s+t.amount, 0);
 
                      return (
                        <>
+                         <div className="bg-white/10 p-2 rounded-xl backdrop-blur-md mb-3">
+                           <input
+                             type="text"
+                             placeholder="Search ID or Phone..."
+                             value={adminTxRecordSearch}
+                             onChange={(e) => setAdminTxRecordSearch(e.target.value)}
+                             className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#7B2FFF]"
+                           />
+                         </div>
                          <div className="flex gap-3">
                            <div className="flex-1 bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/10 shadow-lg relative overflow-hidden flex flex-col justify-between">
                              <div className="absolute top-0 right-0 p-2 opacity-20"><ArrowDownCircle className="w-8 h-8 text-[#00D4FF]" /></div>
@@ -4708,9 +5828,18 @@ function MainApp() {
                                         </div>
                                         <div className="text-white/40 text-[10px]">{new Date(tx.date).toLocaleString()}</div>
                                       </div>
-                                      <div className="text-right">
-                                        <div className="font-bold text-white text-[15px]">{typeof formatCurrency === 'function' ? formatCurrency(tx.amount) : tx.amount}</div>
-                                        <div className="text-[10px] text-[#D8B4FE] font-mono tracking-wider">{users.find(u => u.id === tx.userId)?.phone || 'Unknown'}</div>
+                                      <div className="flex items-center gap-2">
+                                        <div className="text-right">
+                                          <div className="font-bold text-white text-[15px]">{typeof formatCurrency === 'function' ? formatCurrency(tx.amount) : tx.amount}</div>
+                                          <div className="text-[10px] text-[#D8B4FE] font-mono tracking-wider">{users.find(u => u.id === tx.userId)?.phone || 'Unknown'}</div>
+                                        </div>
+                                        <button type="button"
+                                          onClick={() => shareTxToTelegram(tx, users)}
+                                          className="p-1.5 bg-[#0088cc]/20 hover:bg-[#0088cc]/40 text-[#0088cc] rounded-lg border border-[#0088cc]/30 transition-all flex items-center justify-center active:scale-95 shrink-0"
+                                          title="Share Card on Telegram"
+                                        >
+                                          <TelegramIcon className="w-4 h-4" />
+                                        </button>
                                       </div>
                                     </div>
                                   );
@@ -4729,10 +5858,10 @@ function MainApp() {
               {adminSubTab === "stats" && (
                 <div className="mx-4 mb-5 space-y-4">
                   <div className="flex justify-center gap-1 bg-white/10 p-1 rounded-lg backdrop-blur-sm mx-auto max-w-fit overflow-x-auto">
-                     <button onClick={() => setStatsPeriod("all")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
-                     <button onClick={() => setStatsPeriod("this_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "this_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>This Week</button>
-                     <button onClick={() => setStatsPeriod("last_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Week</button>
-                     <button onClick={() => setStatsPeriod("last_month")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_month" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Month</button>
+                     <button type="button" onClick={() => setStatsPeriod("all")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
+                     <button type="button" onClick={() => setStatsPeriod("this_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "this_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>This Week</button>
+                     <button type="button" onClick={() => setStatsPeriod("last_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Week</button>
+                     <button type="button" onClick={() => setStatsPeriod("last_month")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_month" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Month</button>
                   </div>
                   
                   {(() => {
@@ -4785,14 +5914,14 @@ function MainApp() {
                          : filteredInv.map(i => i.userId)
                     )).length;
 
-                    const depTx = filteredTx.filter(t => t.type === "deposit");
-                    const withTx = filteredTx.filter(t => t.type === "withdrawal");
+                    const depTx = filteredTx.filter(t => t.type === "deposit" && t.status !== "rejected");
+                    const withTx = filteredTx.filter(t => t.type === "withdrawal" && t.status !== "rejected");
 
                     const depApproved = depTx.filter(t => t.status === "approved");
                     const withApproved = withTx.filter(t => t.status === "approved");
                     
-                    const depTotal = depApproved.reduce((sum, t) => sum + t.amount, 0);
-                    const withTotal = withApproved.reduce((sum, t) => sum + t.amount, 0);
+                    const depTotal = depTx.reduce((sum, t) => sum + t.amount, 0);
+                    const withTotal = withTx.reduce((sum, t) => sum + t.amount, 0);
 
                     const pendingTx = filteredTx.filter(t => t.status === "pending");
                     const approvedTx = filteredTx.filter(t => t.status === "approved");
@@ -4803,13 +5932,22 @@ function MainApp() {
                     
                     const todayStart = new Date();
                     todayStart.setHours(0,0,0,0);
+                    const yesterdayStart = new Date(todayStart);
+                    yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+
                     const todayDepApproved = transactions.filter(t => t.type === "deposit" && t.status === "approved" && new Date(t.date).getTime() >= todayStart.getTime());
                     const todayDepTotal = todayDepApproved.reduce((sum, t) => sum + t.amount, 0);
                     const todayDepCount = todayDepApproved.length;
-                    
-                    const todayWithApproved = transactions.filter(t => t.type === "withdrawal" && t.status === "approved" && new Date(t.date).getTime() >= todayStart.getTime());
-                    const todayWithTotal = todayWithApproved.reduce((sum, t) => sum + t.amount, 0);
-                    const todayWithCount = todayWithApproved.length;
+
+                    const todayWithRequested = transactions.filter(t => t.type === "withdrawal" && new Date(t.date).getTime() >= todayStart.getTime());
+                    const todayWithTotal = todayWithRequested.reduce((sum, t) => sum + (t.amount * 0.88), 0);
+                    const todayWithCount = todayWithRequested.length;
+
+                    const yesterdayWithRequested = transactions.filter(t => t.type === "withdrawal" && new Date(t.date).getTime() >= yesterdayStart.getTime() && new Date(t.date).getTime() < todayStart.getTime());
+                    const yesterdayWithTotal = yesterdayWithRequested.reduce((sum, t) => sum + (t.amount * 0.88), 0);
+                    const yesterdayWithCount = yesterdayWithRequested.length;
+
+                    const withTotalNet = withTx.reduce((sum, t) => sum + (t.amount * 0.88), 0);
 
                     // Commissions
                     const commTotal = filteredComm.reduce((sum, c) => sum + c.amount, 0);
@@ -4845,30 +5983,105 @@ function MainApp() {
                         <StatCard title="Active Users" value={activeUsersCount} subtitle={statsPeriod === "all" ? "Currently Active" : "Active in Period"} />
                         
                         <StatCard title="Today's Deposits" value={todayDepCount} subtitle="Approved Today" />
-                        <StatCard title="Today's Dep Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayDepTotal) : `₦${todayDepTotal.toLocaleString()}`} subtitle="Approved Today" />
+                        <StatCard title="Today's Dep Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayDepTotal) : `₦${Number(todayDepTotal || 0).toLocaleString()}`} subtitle="Approved Today" />
 
                         <StatCard title="Deposits Count" value={depTx.length} />
-                        <StatCard title="Deposits Total" value={typeof formatCurrency === 'function' ? formatCurrency(depTotal) : `₦${depTotal.toLocaleString()}`} subtitle="Approved Only" />
+                        <StatCard title="Deposits Total" value={typeof formatCurrency === 'function' ? formatCurrency(depTotal) : `₦${Number(depTotal || 0).toLocaleString()}`} subtitle="Approved & Pending" />
                         
-                        <StatCard title="Today's Withdrawals" value={todayWithCount} subtitle="Approved Today" />
-                        <StatCard title="Today's With Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayWithTotal) : `₦${todayWithTotal.toLocaleString()}`} subtitle="Approved Today" />
+                        <StatCard title="Today's Withdrawals" value={todayWithCount} subtitle="Requested Today" />
+                        <StatCard title="Today's With Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayWithTotal) : `₦${Number(todayWithTotal || 0).toLocaleString()}`} subtitle="Net (-12%)" />
+
+                        <StatCard title="Yest. Withdrawals" value={yesterdayWithCount} subtitle="Requested Yest." />
+                        <StatCard title="Yest. With Total" value={typeof formatCurrency === 'function' ? formatCurrency(yesterdayWithTotal) : `₦${Number(yesterdayWithTotal || 0).toLocaleString()}`} subtitle="Net (-12%)" />
 
                         <StatCard title="Withdrawals Count" value={withTx.length} />
-                        <StatCard title="Withdrawals Total" value={typeof formatCurrency === 'function' ? formatCurrency(withTotal) : `₦${withTotal.toLocaleString()}`} subtitle="Approved Only" />
+                        <StatCard title="Withdrawals Total" value={typeof formatCurrency === 'function' ? formatCurrency(withTotalNet) : `₦${Number(withTotalNet || 0).toLocaleString()}`} subtitle="Net (-12%)" />
                         
-                        <StatCard title="Total Investment" value={typeof formatCurrency === 'function' ? formatCurrency(invTotal) : `₦${invTotal.toLocaleString()}`} />
+                        <StatCard title="Total Investment" value={typeof formatCurrency === 'function' ? formatCurrency(invTotal) : `₦${Number(invTotal || 0).toLocaleString()}`} />
                         <StatCard title="Pending Tx" value={pendingTx.length} />
                         <StatCard title="Referrals" value={referralCount} subtitle="All Time" />
                         
-                        <StatCard title="Total Commission" value={typeof formatCurrency === 'function' ? formatCurrency(commTotal) : `₦${commTotal.toLocaleString()}`} />
+                        <StatCard title="Total Commission" value={typeof formatCurrency === 'function' ? formatCurrency(commTotal) : `₦${Number(commTotal || 0).toLocaleString()}`} />
                         <StatCard title="Approved Tx" value={approvedTx.length} />
                         
                         <StatCard title="Rejected Tx" value={rejectedTx.length} />
 
                         <StatCard title="Daily Code Claims" value={todayRedemptionUsers} subtitle="Today" />
-                        <StatCard title="Total Code Value" value={typeof formatCurrency === 'function' ? formatCurrency(allTimeRedemptionAmount) : `₦${allTimeRedemptionAmount.toLocaleString()}`} subtitle="All Time" />
+                        <StatCard title="Total Code Value" value={typeof formatCurrency === 'function' ? formatCurrency(allTimeRedemptionAmount) : `₦${Number(allTimeRedemptionAmount || 0).toLocaleString()}`} subtitle="All Time" />
                       </div>
                     );
+                  })()}
+                </div>
+              )}
+              {adminSubTab === "users" && (
+                <div className="mx-4 mb-5 space-y-4">
+                  <div className="bg-white/10 p-3 rounded-xl backdrop-blur-md">
+                    <input
+                      type="text"
+                      placeholder="Search phone or ID..."
+                      value={chatSearchQuery}
+                      onChange={(e) => setChatSearchQuery(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#7B2FFF]"
+                    />
+                  </div>
+                  {(() => {
+                     const query = chatSearchQuery.toLowerCase().trim();
+                     if (!query) {
+                        return <div className="text-center text-white/70 text-sm mt-4">Enter a phone number or ID to search for a user.</div>;
+                     }
+                     const foundUsers = users.filter(u => 
+                        u.id.toLowerCase().includes(query) || 
+                        (u.phone && u.phone.toLowerCase().includes(query)) ||
+                        (u.email && u.email.toLowerCase().includes(query))
+                     ).slice(0, 5);
+                     
+                     if (foundUsers.length === 0) {
+                        return <div className="text-center text-white/70 text-sm mt-4">No users found.</div>;
+                     }
+
+                     return (
+                        <div className="flex flex-col gap-3">
+                           {foundUsers.map(user => {
+                              const userInvestments = investments.filter(inv => inv.userId === user.id && inv.status === 'active');
+                              return (
+                                 <div key={user.id} className="bg-white p-4 rounded-xl shadow-sm text-slate-800">
+                                    <div className="font-bold text-sm mb-1">{user.phone || user.email || "No Phone/Email"}</div>
+                                    <div className="text-xs text-slate-500 mb-2 font-mono">ID: {user.id}</div>
+                                    <div className="text-xs text-slate-600 mb-1">Balance: ₦{Number(user.balance || 0).toLocaleString()}</div>
+                                    <div className="text-xs text-slate-600 mb-3">
+                                       Team Size (Total): {getTeamLevels(user, users).allTeam.length}
+                                    </div>
+                                    
+                                    {userInvestments.length > 0 ? (
+                                       <div className="flex flex-col gap-2 mt-3 pt-3 border-t border-slate-100">
+                                          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Active Investments ({userInvestments.length})</div>
+                                          {userInvestments.map(inv => (
+                                             <div key={inv.id} className="bg-slate-50 rounded-lg p-2 border border-slate-100 flex items-center justify-between">
+                                                <div>
+                                                   <div className="text-xs font-bold text-slate-700">{inv.planName}</div>
+                                                   <div className="text-[10px] text-slate-500">₦{Number(inv.amount || 0).toLocaleString()}</div>
+                                                </div>
+                                                <button 
+                                                   onClick={() => {
+                                                      if(window.confirm("Are you sure you want to delete this active product from the user?")) {
+                                                         adminDeleteInvestment(inv.id);
+                                                      }
+                                                   }}
+                                                   className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-semibold hover:bg-red-100 transition-colors"
+                                                >
+                                                   Delete
+                                                </button>
+                                             </div>
+                                          ))}
+                                       </div>
+                                    ) : (
+                                       <div className="text-xs text-slate-400 mt-2 italic">No active products.</div>
+                                    )}
+                                 </div>
+                              );
+                           })}
+                        </div>
+                     );
                   })()}
                 </div>
               )}
@@ -4883,7 +6096,7 @@ function MainApp() {
 
         {/* Bottom Tab Bar */}
         <div className="absolute bottom-0 left-0 w-full h-[64px] bg-white border-t border-[#F0F0F0] flex justify-around items-center px-4 pb-safe z-30">
-          <div className="flex w-full max-w-md mx-auto justify-around items-center h-full relative">
+          <div className="flex w-full max-w-7xl mx-auto justify-around items-center h-full relative">
             <TabItem
               onClick={() => {
                 setActiveTab("home");
@@ -4944,13 +6157,33 @@ function MainApp() {
               </div>
               <h3 className="text-[20px] font-bold text-gray-900 mb-2 text-center">Accept Profit With Joy!</h3>
               <p className="text-[15px] text-gray-600 text-center mb-2 leading-relaxed">Your profit is ready to be collected.</p>
-              <div className="text-[28px] font-bold text-[#7B2FFF] mb-6">₦{stagedPayoutAmount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
-              <button 
-                onClick={() => {
-                  if (stagedInvId) {
-                    setStagedCollections(prev => [...prev, stagedInvId]);
+              <div className="text-[28px] font-bold text-[#7B2FFF] mb-6">₦{Math.max(0, Number(stagedPayoutAmount || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+              <button type="button" 
+                onClick={async () => {
+                  if ((window as any).isCollectingProfit) return;
+                  (window as any).isCollectingProfit = true;
+                  try {
+                    if (stagedInvId) {
+                      // Instantly collect
+                      const res = await batchCollectEarnings([stagedInvId]);
+                      if (res && res.success) {
+                         setSuccessAnimType("general");
+                         setSuccessAnimTitle("Added to balance successful");
+                         setSuccessAnimMessage("Accrued profit collected successfully into your balance.");
+                         setSuccessAnimAmount(res.amount || 0);
+                         setActiveModal("successAnimated");
+                         setShowConfetti(true);
+                         setTimeout(() => setShowConfetti(false), 5000);
+                      } else {
+                         setActiveModal(null);
+                         addNotification("Error", "Could not collect profit. Please try again.", "error");
+                      }
+                    } else {
+                      setActiveModal(null);
+                    }
+                  } finally {
+                    (window as any).isCollectingProfit = false;
                   }
-                  setActiveModal(null);
                 }} 
                 className="w-full h-12 rounded-full bg-gradient-to-r from-[#7B2FFF] to-[#5B5FEF] text-white font-bold tracking-wide active:scale-95 transition-transform shadow-[0_4px_12px_rgba(123,47,255,0.3)]"
               >
@@ -4965,7 +6198,7 @@ function MainApp() {
             onClick={() => {
               setShowVisualNotification(false);
               if (notificationData.type === 'purchase_success') {
-                setOrderTab("general");
+                setOrderTab(notificationData.orderCategory || "general");
                 setActiveTab("order");
               }
             }}
@@ -4977,45 +6210,58 @@ function MainApp() {
                 </div>
                 <h3 className="text-[20px] font-bold text-gray-900 mb-2 text-center">{notificationData.title}</h3>
                 <p className="text-[15px] text-gray-600 text-center mb-6 leading-relaxed">{notificationData.subtitle}</p>
-                <button onClick={() => setShowVisualNotification(false)} className="w-full h-12 rounded-full bg-gray-900 text-white font-bold tracking-wide active:scale-95 transition-transform">Okay</button>
+                <button type="button" onClick={() => setShowVisualNotification(false)} className="w-full h-12 rounded-full bg-gray-900 text-white font-bold tracking-wide active:scale-95 transition-transform">Okay</button>
               </div>
              ) : notificationData.type === 'purchase_success' ? (
               <div 
                 className="relative w-full max-w-[340px] p-1.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 shadow-[0_8px_32px_rgba(0,0,0,0.3)] animate-in zoom-in-95 duration-300"
                 onClick={e => e.stopPropagation()}
               >
-                <div className="relative w-full rounded-xl bg-gradient-to-b from-[#FFF0F5] to-[#FFFAFC] shadow-inner flex flex-col items-center pt-8 pb-6 px-6 overflow-hidden">
+                <div className="relative w-full rounded-xl bg-gradient-to-b from-[#FFF0F5] to-[#FFFAFC] shadow-inner flex flex-col items-center pt-6 pb-6 px-5 overflow-hidden">
                   <div className="absolute inset-0 pointer-events-none z-0">
-                    <Confetti width={340} height={400} recycle={false} numberOfPieces={150} colors={['#FFB3D9', '#7FE7FF', '#D9B3FF', '#FF6B6B']} />
+                    <Confetti width={340} height={420} recycle={false} numberOfPieces={180} colors={['#FFB3D9', '#7FE7FF', '#D9B3FF', '#FF6B6B', '#F59E0B']} />
                   </div>
                   
-                  <div className="relative mb-4 mt-2 z-10">
+                  <div className="relative mb-3 mt-1 z-10">
                    <div className="absolute w-4 h-4 bg-[#FFB3D9] -top-2 -left-4 rotate-12 rounded-sm" />
                    <div className="absolute w-5 h-5 bg-[#7FE7FF] -bottom-2 -left-6 -rotate-12 rounded-sm" />
                    <div className="absolute w-4 h-4 bg-[#D9B3FF] -top-1 -right-5 rotate-45 rounded-sm" />
                    <div className="absolute w-4 h-4 bg-[#FF6B6B] -bottom-3 -right-3 -rotate-12 rounded-sm" />
 
-                   <div className="w-16 h-16 rounded-full bg-[#EC4899] flex items-center justify-center relative z-10 shadow-[0_0_15px_rgba(236,72,153,0.4)]">
+                   <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#EC4899] to-[#8B5CF6] flex items-center justify-center relative z-10 shadow-[0_0_20px_rgba(236,72,153,0.5)]">
                      <Check className="w-8 h-8 text-white stroke-[3]" />
                    </div>
                 </div>
 
-                <h2 className="text-[20px] font-semibold text-[#1A1A1A] mt-4 mb-2">Purchase Success</h2>
+                <span className="bg-[#EC4899]/10 text-[#EC4899] font-black text-[11px] uppercase tracking-wider px-3 py-1 rounded-full mb-1.5 z-10 border border-[#EC4899]/20">
+                  EQ Global Investment
+                </span>
+
+                <h2 className="text-[21px] font-black text-[#1A1A1A] mb-0.5 z-10 text-center">
+                  🎉 CONGRATULATIONS!
+                </h2>
+                <p className="text-[13px] font-bold text-[#EC4899] text-center mb-2 z-10">
+                  Product Purchased Successfully!
+                </p>
                 
-                <div className="text-[18px] font-semibold text-[#EC4899] mb-6">
-                   ₦{notificationData.amount ? notificationData.amount.toFixed(2) : "0.00"}
+                <div className="text-[20px] font-black text-[#EC4899] mb-3 z-10 bg-pink-50/90 px-4 py-1.5 rounded-xl border border-pink-200/60 shadow-sm">
+                   ₦{notificationData.amount ? notificationData.amount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "0.00"}
+                </div>
+
+                <div className="text-[12px] text-gray-700 font-medium text-center mb-5 leading-relaxed z-10 bg-white/80 p-3.5 rounded-2xl border border-pink-100 shadow-sm">
+                  {notificationData.subtitle || "Congratulations on investing in your future with EQ Global! 🌟 Your smart decision today powers your steady daily passive earnings. Keep building your investment portfolio to unlock higher VIP tiers and maximize your financial returns! 🚀"}
                 </div>
                 
-                <button 
+                <button type="button" 
                    onClick={() => {
                      setShowVisualNotification(false);
                      setActiveModal(null);
-                     setOrderTab("general");
+                     setOrderTab(notificationData.orderCategory || "general");
                      setActiveTab("order");
                    }}
-                   className="w-full h-12 rounded-[24px] bg-gradient-to-r from-[#EC4899] to-[#F43F5E] text-white text-[16px] font-semibold shadow-[0_4px_12px_rgba(236,72,153,0.3)] transition-transform active:scale-95 z-10 relative"
+                   className="w-full h-12 rounded-[24px] bg-gradient-to-r from-[#EC4899] to-[#8B5CF6] text-white text-[15px] font-bold tracking-wide shadow-[0_4px_15px_rgba(236,72,153,0.4)] transition-transform active:scale-95 z-10 relative"
                 >
-                  Confirm
+                  View My Orders 🚀
                 </button>
                 </div>
               </div>
@@ -5032,7 +6278,7 @@ function MainApp() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#B20F24]/80 via-transparent to-black/30 pointer-events-none" />
                 
-                <button 
+                <button type="button" 
                   onClick={() => setShowVisualNotification(false)}
                   className="absolute top-4 right-4 bg-black/40 hover:bg-[#B20F24] text-white rounded-full w-8 h-8 flex items-center justify-center backdrop-blur transition-colors"
                   style={{ zIndex: 10 }}
@@ -5048,14 +6294,14 @@ function MainApp() {
                       {notificationData.subtitle}
                     </p>
                   </div>
-                  {notificationData.type !== 'alert' && (
-                    <button 
+                  <div>
+                    <button type="button" 
                       onClick={() => setShowVisualNotification(false)}
                       className="w-full bg-[#EC4899] hover:bg-[#D946EF] text-white py-3 rounded-full font-bold active:scale-95 transition-transform shadow-lg z-20"
                     >
                       OK
                     </button>
-                  )}
+                  </div>
                 
                 </div>
               </div>
@@ -5067,7 +6313,7 @@ function MainApp() {
           <div className="absolute inset-0 z-[60] flex flex-col bg-gradient-to-b from-[#6A00F4] to-[#0A0A0A] overflow-y-auto pb-safe">
             {/* Header / Back button */}
             <div className="flex items-center justify-center relative h-14 pt-safe shrink-0 px-4 mt-2">
-              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10 bg-white/10 rounded-full hover:bg-white/20">
+              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10 bg-white/10 rounded-full hover:bg-white/20">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h1 className="font-sans font-bold text-[20px] text-white uppercase tracking-[1px]">Prize Draw</h1>
@@ -5080,7 +6326,7 @@ function MainApp() {
               
               <div className="grid grid-cols-3 gap-3 w-full max-w-[342px] mx-auto mb-10">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <button 
+                  <button type="button" 
                     key={i}
                     onClick={() => {
                        if (prizeDrawOpportunities.length === 0) {
@@ -5219,7 +6465,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe">
-              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
+              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold z-0 tracking-wide">Invite</h2>
@@ -5248,7 +6494,7 @@ function MainApp() {
 
                 {/* Copy Icon Area */}
                 <div className="mt-8 flex flex-col items-center">
-                  <button 
+                  <button type="button" 
                     onClick={() => {
                       if (currentUser?.referralCode) {
                         navigator.clipboard.writeText(currentUser.referralCode);
@@ -5269,7 +6515,7 @@ function MainApp() {
                 <span className="flex-1 text-white/90 text-sm font-medium truncate mr-3">
                   {referralLink}
                 </span>
-                <button 
+                <button type="button" 
                   onClick={() => {
                     navigator.clipboard.writeText(referralLink);
                     setCopiedLink(true);
@@ -5283,7 +6529,7 @@ function MainApp() {
 
               {/* Primary Actions */}
               <div className="w-full max-w-[340px] flex flex-col gap-3 mt-auto">
-                <button 
+                <button type="button" 
                   onClick={() => {
                     navigator.clipboard.writeText(referralLink);
                     setToastMessage("Link copied to clipboard!");
@@ -5293,7 +6539,7 @@ function MainApp() {
                 >
                   Copy link
                 </button>
-                <button 
+                <button type="button" 
                   onClick={() => {
                                         if (navigator.share) {
                       navigator.share({
@@ -5340,7 +6586,7 @@ function MainApp() {
               </div>
 
               {/* Close Button */}
-              <button 
+              <button type="button" 
                 onClick={() => setActiveModal(null)}
                 className="absolute top-1 right-1 p-3 text-white/90 hover:text-white transition-colors z-20 active:scale-95"
                 aria-label="Close redemption code modal"
@@ -5364,39 +6610,13 @@ function MainApp() {
                         const data = { text: result?.[0]?.rawValue };
                         if (data && data.text) {
                           setIsScanningQR(false);
+                          const rawCode = data.text.trim().toUpperCase();
+                          setRedemptionCode(rawCode);
                           setIsProcessing(true);
-                          const code = data.text.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                          setRedemptionCode(code);
-                          
-                          const freshProducts = await refreshProducts() || products;
-                          const freshValidCodes = freshProducts.filter(p => p.type === 'redemption_code').map(p => {
-                            let claimedBy = [];
-                            try { claimedBy = p.title ? JSON.parse(p.title) : []; } catch (e) { }
-                            return {
-                              code: p.name,
-                              amount: p.min,
-                              minClaims: p.days,
-                              maxClaims: p.maxQuota || 1,
-                              validityMinutes: p.tPlusDays || 60,
-                              claimedBy,
-                              createdAt: p.roi
-                            };
-    ;                      });
-                          
-                          const found = freshValidCodes.find(c => c.code === code);
-                          if (found) {
-                            const isExpired = Date.now() > found.createdAt + (found.validityMinutes * 60 * 1000);
-                            const isMaxedOut = found.claimedBy.length >= found.maxClaims;
-                            const hasClaimed = currentUser ? found.claimedBy.includes(currentUser.id) : false;
-                            
-                            if (isExpired) {
-                              triggerVisualNotification("try_again", "CODE EXPIRED", "This redemption code has expired");
-                            } else if (isMaxedOut) {
-                              triggerVisualNotification("try_again", "LIMIT REACHED", "Maximum claims limit reached");
-                            } else if (hasClaimed) {
-                              triggerVisualNotification("try_again", "ALREADY CLAIMED", "You have already claimed this code");
-                            } else {
-                              setRewardAmount(found.amount);
+                          try {
+                            const res = await claimRedemptionCode(rawCode);
+                            if (res.success) {
+                              setRewardAmount(res.amount || 0);
                               setRewardSource("redemption");
                               setActiveModal("redemptionReward");
                               playNotificationSound('chime');
@@ -5404,21 +6624,25 @@ function MainApp() {
                               setTimeout(() => setShowCongratsEffect(false), 2500);
                               setShowConfetti(true);
                               setTimeout(() => setShowConfetti(false), 5000);
-                              const prodToUpdate = freshProducts.find(p => p.type === 'redemption_code' && p.name === code);
-                              if (prodToUpdate) {
-                                const newClaimedBy = [...found.claimedBy, currentUser?.id || `guest-${Date.now()}`];
-                                editProduct(prodToUpdate.id, { title: JSON.stringify(newClaimedBy) });
-                              }
                               setRedemptionCode("");
+                            } else {
+                              if (res.errorType === "EXPIRED") {
+                                triggerVisualNotification("try_again", "CODE EXPIRED", res.message || "This redemption code has expired");
+                              } else if (res.errorType === "MAXED") {
+                                triggerVisualNotification("try_again", "LIMIT REACHED", res.message || "Maximum claims limit reached");
+                              } else if (res.errorType === "CLAIMED") {
+                                triggerVisualNotification("try_again", "ALREADY CLAIMED", res.message || "You have already claimed this code");
+                              } else {
+                                triggerVisualNotification("try_again", "INVALID CODE", res.message || "Please check your code and try again");
+                              }
                             }
-                          } else {
-                            triggerVisualNotification("try_again", "INVALID CODE", "Please check your code and try again");
+                          } finally {
+                            setIsProcessing(false);
                           }
-                          setIsProcessing(false);
                         }
                       }}
                     />
-                    <button 
+                    <button type="button" 
                       onClick={() => setIsScanningQR(false)} 
                       className="absolute top-2 right-2 bg-black/50 text-white p-1 rounded-full text-xs"
                     >
@@ -5430,13 +6654,13 @@ function MainApp() {
                     <input 
                       type="text"
                       value={redemptionCode}
-                      onChange={(e) => setRedemptionCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                      onChange={(e) => setRedemptionCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
                       placeholder="Please enter the redemption code"
-                      className="w-full h-12 bg-[#FFF3E0] rounded-full px-5 text-[#212121] placeholder-[#757575] font-medium text-[14px] text-center outline-none focus:ring-2 focus:ring-white/50 transition-all shadow-inner"
+                      className="w-full h-12 bg-[#FFF3E0] rounded-full px-5 text-[#212121] placeholder-[#757575] font-medium text-[14px] text-center outline-none focus:ring-2 focus:ring-white/50 transition-all shadow-inner uppercase tracking-wider font-mono"
                       aria-label="Redemption code input"
-                      maxLength={16}
+                      maxLength={20}
                     />
-                    <button
+                    <button type="button"
                       onClick={() => setIsScanningQR(true)}
                       className="w-full h-10 bg-white/20 hover:bg-white/30 rounded-full font-bold text-white text-[14px] transition-all flex items-center justify-center gap-2"
                     >
@@ -5445,60 +6669,39 @@ function MainApp() {
                   </div>
                 )}
 
-                <button
-                  disabled={redemptionCode.length !== 6 || isProcessing}
+                <button type="button"
+                  disabled={redemptionCode.trim().length < 3 || isProcessing}
                   onClick={async () => {
                     setIsProcessing(true);
-                    const freshProducts = await refreshProducts() || products;
-                    const freshValidCodes = freshProducts.filter(p => p.type === 'redemption_code').map(p => {
-                      let claimedBy = [];
-                      try { claimedBy = p.title ? JSON.parse(p.title) : []; } catch (e) { }
-                      return {
-                        code: p.name,
-                        amount: p.min,
-                        minClaims: p.days,
-                        maxClaims: p.maxQuota || 1,
-                        validityMinutes: p.tPlusDays || 60,
-                        claimedBy,
-                        createdAt: p.roi
-                      };
-                    });
-                    
-                    const found = freshValidCodes.find(c => c.code === redemptionCode);
-                    if (found) {
-                      const isExpired = Date.now() > found.createdAt + (found.validityMinutes * 60 * 1000);
-                      const isMaxedOut = found.claimedBy.length >= found.maxClaims;
-                      const hasClaimed = currentUser ? found.claimedBy.includes(currentUser.id) : false;
-                      
-                      if (isExpired) {
-                        triggerVisualNotification("try_again", "CODE EXPIRED", "This redemption code has expired");
-                      } else if (isMaxedOut) {
-                        triggerVisualNotification("try_again", "LIMIT REACHED", "Maximum claims limit reached");
-                      } else if (hasClaimed) {
-                        triggerVisualNotification("try_again", "ALREADY CLAIMED", "You have already claimed this code");
-                      } else {
-                        setRewardAmount(found.amount);
-                              setRewardSource("redemption");
-                              setActiveModal("redemptionReward");
+                    try {
+                      const res = await claimRedemptionCode(redemptionCode);
+                      if (res.success) {
+                        setRewardAmount(res.amount || 0);
+                        setRewardSource("redemption");
+                        setActiveModal("redemptionReward");
                         playNotificationSound('chime');
                         setShowCongratsEffect(true);
                         setTimeout(() => setShowCongratsEffect(false), 2500);
                         setShowConfetti(true);
                         setTimeout(() => setShowConfetti(false), 5000);
-                        const prodToUpdate = freshProducts.find(p => p.type === 'redemption_code' && p.name === redemptionCode);
-                        if (prodToUpdate) {
-                          const newClaimedBy = [...found.claimedBy, currentUser?.id || `guest-${Date.now()}`];
-                          editProduct(prodToUpdate.id, { title: JSON.stringify(newClaimedBy) });
-                        }
                         setRedemptionCode("");
+                      } else {
+                        if (res.errorType === "EXPIRED") {
+                          triggerVisualNotification("try_again", "CODE EXPIRED", res.message || "This redemption code has expired");
+                        } else if (res.errorType === "MAXED") {
+                          triggerVisualNotification("try_again", "LIMIT REACHED", res.message || "Maximum claims limit reached");
+                        } else if (res.errorType === "CLAIMED") {
+                          triggerVisualNotification("try_again", "ALREADY CLAIMED", res.message || "You have already claimed this code");
+                        } else {
+                          triggerVisualNotification("try_again", "INVALID CODE", res.message || "Please check your code and try again");
+                        }
                       }
-                    } else {
-                      triggerVisualNotification("try_again", "INVALID CODE", "Please check your code and try again");
+                    } finally {
+                      setIsProcessing(false);
                     }
-                    setIsProcessing(false);
                   }}
                   className={`w-full h-12 rounded-full font-bold text-[16px] transition-all shadow-md flex items-center justify-center ${
-                    redemptionCode.length === 6 && !isProcessing
+                    redemptionCode.trim().length >= 3 && !isProcessing
                       ? 'bg-white text-[#E53935] active:scale-95 hover:bg-gray-50' 
                       : 'bg-[#E0E0E0] text-[#757575] cursor-not-allowed'
                   }`}
@@ -5629,11 +6832,8 @@ function MainApp() {
               </div>
 
               <div className="px-4 pb-4 relative z-20">
-                <button
+                <button type="button"
                   onClick={() => {
-                    if (rewardSource === "redemption") {
-                      addBalance(rewardAmount, "Redemption Code", "redemption");
-                    }
                     setActiveModal(null);
                   }}
                   className="w-full h-12 bg-[#FFF3E0] hover:bg-[#FFE0B2] text-[#212121] rounded-full font-semibold text-[16px] transition-all shadow-md active:scale-95 flex items-center justify-center"
@@ -5661,7 +6861,7 @@ function MainApp() {
               </div>
 
               <div className="w-full px-6 pb-6">
-                <button 
+                <button type="button" 
                   onClick={() => setActiveModal(null)}
                   className="w-full bg-transparent text-[#7B2FFF] py-3 rounded-[12px] font-bold active:scale-95 transition-transform border-2 border-[#7B2FFF] text-[15px]"
                 >
@@ -5677,7 +6877,7 @@ function MainApp() {
             <div className="bg-[#1C0F3F] border border-white/10 rounded-[20px] w-full max-w-[320px] flex flex-col relative shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
               <div className="px-6 pt-6 pb-4 border-b border-white/10 flex justify-between items-center">
                 <h2 className="text-xl font-bold text-white tracking-wide">Customer Service</h2>
-                <button
+                <button type="button"
                   onClick={() => setActiveModal(null)}
                   className="text-white/50 hover:text-white transition-colors"
                 >
@@ -5734,7 +6934,7 @@ function MainApp() {
                       value={groupLink}
                       onChange={(e) => updateContactLinks(managerLink, e.target.value)}
                     />
-                    <button 
+                    <button type="button" 
                       onClick={() => {
                         triggerVisualNotification("alert", "Notice", "Contact links saved successfully!");
                         setActiveModal(null);
@@ -5753,7 +6953,7 @@ function MainApp() {
         {activeModal === "about" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
             <div className="bg-[#1A237E] border border-white/10 p-5 sm:p-6 rounded-[1.5rem] sm:rounded-[2rem] w-full relative shadow-2xl max-h-[92vh] flex flex-col">
-              <button
+              <button type="button"
                 onClick={() => setActiveModal(null)}
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
               >
@@ -5763,7 +6963,7 @@ function MainApp() {
               
               <div className="w-full h-48 mb-4 overflow-hidden relative flex-shrink-0 flex items-center justify-center bg-white/5 border border-white/20 rounded-[2rem]">
                 <img 
-                  src={aboutUsImage || "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Equinor_logo.svg/1024px-Equinor_logo.svg.png"}
+                  src={aboutUsImage || "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Equinor_logo.svg/1024px-Equinor_logo.svg.png"} referrerPolicy="no-referrer"
                   alt="Equinor" 
                   className="w-full h-full object-cover relative z-10"
                   onError={(e) => {
@@ -5804,7 +7004,7 @@ function MainApp() {
                 </div>
               </div>
               <div className="mt-6">
-                <button
+                <button type="button"
                   onClick={() => setActiveModal(null)}
                   className="w-full bg-transparent text-[#FF3B30] py-3 rounded-[12px] font-bold active:scale-95 transition-transform border-2 border-[#FF3B30]/30 hover:border-[#FF3B30] text-[15px]"
                 >
@@ -5816,15 +7016,15 @@ function MainApp() {
         )}
 
         {activeModal === "equinorConfirm" && equinorSelectedPlan && (
-          <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 transition-opacity duration-200" onClick={() => setActiveModal(null)}>
-            <div className="bg-[#1A237E] backdrop-blur-xl border border-white/20 rounded-[20px] w-full max-w-[320px] flex flex-col items-center relative shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
-              <div className="w-full border-b border-white/10 py-5 px-6 flex justify-between items-center text-white">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 transition-opacity duration-200 overflow-y-auto" onClick={() => setActiveModal(null)}>
+            <div className="bg-[#1A237E] backdrop-blur-xl border border-white/20 rounded-[20px] w-full max-w-[360px] max-h-[85vh] my-auto flex flex-col relative shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
+              <div className="w-full border-b border-white/10 py-4 px-6 flex justify-between items-center text-white shrink-0 bg-[#1A237E]">
                 <h3 className="font-bold text-[18px]">Confirm Purchase</h3>
-                <button onClick={() => setActiveModal(null)} className="text-white/60 hover:text-white p-1 flex items-center justify-center rounded-full bg-white/5">
+                <button type="button" onClick={() => setActiveModal(null)} className="text-white/60 hover:text-white p-1 flex items-center justify-center rounded-full bg-white/5">
                   <X size={18} />
                 </button>
               </div>
-              <div className="w-full py-6 px-6 flex flex-col space-y-4">
+              <div className="w-full py-5 px-6 flex flex-col space-y-4 overflow-y-auto flex-1 min-h-0">
                 {equinorSelectedPlan.description && (() => {
                    let descText = equinorSelectedPlan.description;
                    let descColor = "";
@@ -5837,27 +7037,29 @@ function MainApp() {
                    } catch(e) {}
                    if (!descText) return null;
                    return (
-                    <div className="flex flex-col space-y-1 mb-2">
+                    <div className="flex flex-col space-y-1 mb-1">
                       <span className="text-[#FBBF24] text-[12px] font-bold uppercase tracking-wider">Project Details</span>
-                      <span className="text-[13px] leading-relaxed break-words whitespace-pre-wrap bg-white/5 p-3 rounded-lg border border-white/10" style={{ color: descColor || 'rgba(255,255,255,0.9)' }}>{descText}</span>
+                      <div className="text-[13px] leading-relaxed break-words whitespace-pre-wrap bg-white/5 p-3 rounded-lg border border-white/10 max-h-[110px] overflow-y-auto custom-scrollbar" style={{ color: descColor || 'rgba(255,255,255,0.9)' }}>
+                        {descText}
+                      </div>
                     </div>
                    );
                 })()}
                 <div className="flex justify-between items-center">
-                  <span className="text-white/60 text-[14px]">Project</span>
+                  <span className="text-white/70 text-[14px]">Project</span>
                   <span className="text-white font-semibold text-[14px] text-right">{equinorSelectedPlan.name}</span>
                 </div>
                 <div className="h-[1px] bg-white/10 w-full" />
                 <div className="flex justify-between items-center">
-                  <span className="text-white/60 text-[14px]">Investment Amount (Unit)</span>
-                  <span className="text-white font-bold text-[16px]">₦{equinorSelectedPlan.buyAmount.toLocaleString()}</span>
+                  <span className="text-white/70 text-[14px]">Investment Amount (Unit)</span>
+                  <span className="text-white font-bold text-[16px]">₦{Number(equinorSelectedPlan.buyAmount || equinorSelectedPlan.min || 0).toLocaleString()}</span>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <span className="text-gray-500 text-[14px]">Purchase Quantity (Quota)</span>
+                  <span className="text-white/70 text-[14px]">Purchase Quantity (Quota)</span>
                   <div className="flex items-center gap-3">
-                    <button 
-                      onClick={() => setBuyingQuantity(String(Math.max(1, Number(buyingQuantity) - 1)))}
-                      className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-50"
+                    <button type="button" 
+                      onClick={() => setBuyingQuantity(String(Math.max(1, (Number(buyingQuantity) || 1) - 1)))}
+                      className="w-10 h-10 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 active:scale-95 transition-all font-bold text-lg flex items-center justify-center shrink-0"
                     >
                       -
                     </button>
@@ -5866,59 +7068,95 @@ function MainApp() {
                       value={buyingQuantity}
                       onChange={(e) => {
                          const val = Number(e.target.value);
-                         if (equinorSelectedPlan.maxQuota && val > equinorSelectedPlan.maxQuota) {
-                             setBuyingQuantity(String(equinorSelectedPlan.maxQuota));
+                         const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (equinorSelectedPlan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                         const maxAllowed = equinorSelectedPlan.maxQuota > 0 ? Math.max(0, equinorSelectedPlan.maxQuota - userBoughtCount) : undefined;
+                         
+                         if (maxAllowed !== undefined && val > maxAllowed) {
+                             setBuyingQuantity(String(Math.max(1, maxAllowed)));
                          } else {
                              setBuyingQuantity(e.target.value);
                          }
                       }}
-                      className="flex-1 text-center font-bold text-[16px] border border-gray-200 rounded-lg py-2"
+                      className="flex-1 text-center font-bold text-[16px] bg-white/10 border border-white/20 text-white rounded-lg py-2 focus:outline-none focus:border-amber-400/60"
                       min="1"
-                      max={equinorSelectedPlan.maxQuota || undefined}
+                      max={(() => {
+                         const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (equinorSelectedPlan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                         return equinorSelectedPlan.maxQuota > 0 ? Math.max(1, equinorSelectedPlan.maxQuota - userBoughtCount) : undefined;
+                      })()}
                     />
-                    <button 
+                    <button type="button" 
                       onClick={() => {
-                        const next = Number(buyingQuantity) + 1;
-                        if (!equinorSelectedPlan.maxQuota || next <= equinorSelectedPlan.maxQuota) {
+                        const next = (Number(buyingQuantity) || 0) + 1;
+                        const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (equinorSelectedPlan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                        const maxAllowed = equinorSelectedPlan.maxQuota > 0 ? Math.max(0, equinorSelectedPlan.maxQuota - userBoughtCount) : undefined;
+                        
+                        if (maxAllowed === undefined || next <= maxAllowed) {
                             setBuyingQuantity(String(next));
                         }
                       }}
-                      className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-50"
+                      className="w-10 h-10 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 active:scale-95 transition-all font-bold text-lg flex items-center justify-center shrink-0"
                     >
                       +
                     </button>
                   </div>
-                  {equinorSelectedPlan.maxQuota > 0 && <span className="text-xs text-[#DC2626]">Max quota: {equinorSelectedPlan.maxQuota}</span>}
+                  {(() => {
+                    const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (equinorSelectedPlan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+                    const remainingQuota = equinorSelectedPlan.maxQuota > 0 ? Math.max(0, equinorSelectedPlan.maxQuota - userBoughtCount) : undefined;
+                    if (equinorSelectedPlan.maxQuota > 0) {
+                      return (
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-amber-400/90 font-medium">Max Quota: {equinorSelectedPlan.maxQuota}</span>
+                          <span className="text-white/60">Remaining: {remainingQuota}</span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500 text-[14px]">Total Investment</span>
-                  <span className="text-[#DC2626] font-bold text-[16px]">₦{(equinorSelectedPlan.buyAmount * Number(buyingQuantity)).toLocaleString()}</span>
+                  <span className="text-white/70 text-[14px]">Total Investment</span>
+                  <span className="text-amber-400 font-bold text-[16px]">₦{Number((equinorSelectedPlan.buyAmount || equinorSelectedPlan.min || 0) * (Number(buyingQuantity) || 1)).toLocaleString()}</span>
                 </div>
-                <div className="h-[1px] bg-gray-200 w-full" />
+                <div className="h-[1px] bg-white/10 w-full" />
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500 text-[14px]">Expected Daily Return</span>
+                  <span className="text-white/70 text-[14px]">Expected Daily Return</span>
                   <span className="text-[#28C76F] font-bold text-[16px]">
-                    ₦{(equinorSelectedPlan.buyAmount * Number(buyingQuantity) * (equinorSelectedPlan.calculatedRoi / 100)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                    ₦{(equinorSelectedPlan.fixedDailyReturn !== undefined && equinorSelectedPlan.fixedDailyReturn !== null
+                      ? Number(equinorSelectedPlan.fixedDailyReturn) * (Number(buyingQuantity) || 1)
+                      : Number((equinorSelectedPlan.buyAmount || equinorSelectedPlan.min || 0) * (Number(buyingQuantity) || 1) * ((equinorSelectedPlan.calculatedRoi || equinorSelectedPlan.roi || 0) / 100))
+                    ).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500 text-[14px]">Cycle</span>
-                  <span className="text-gray-900 font-semibold text-[14px]">{equinorSelectedPlan.total_duration_days || equinorSelectedPlan.days} Days</span>
+                  <span className="text-white/70 text-[14px]">Cycle</span>
+                  <span className="text-white font-semibold text-[14px]">{equinorSelectedPlan.total_duration_days || equinorSelectedPlan.days} Days</span>
                 </div>
               </div>
-              <div className="w-full px-6 py-5 bg-white border-t border-gray-100 flex gap-3">
-                <button 
+              <div className="w-full px-6 py-4 bg-[#121961] border-t border-white/10 flex gap-3 shrink-0">
+                <button type="button" 
                   onClick={() => setActiveModal(null)}
-                  className="flex-1 py-3 rounded-full border border-gray-200 text-gray-600 font-semibold text-[15px] active:bg-gray-50 transition-colors"
+                  className="flex-1 py-3 rounded-full border border-white/20 text-white/80 hover:text-white font-semibold text-[15px] hover:bg-white/5 active:scale-95 transition-all"
                 >
                   Cancel
                 </button>
-                <button 
+                <button type="button" 
                   disabled={isProcessing}
                   onClick={async () => {
-                    await handleInvest(equinorSelectedPlan.name, equinorSelectedPlan.buyAmount, equinorSelectedPlan.roi, equinorSelectedPlan.days || 30, equinorSelectedPlan.type, equinorSelectedPlan.fixedDailyReturn, equinorSelectedPlan.tPlusDays, Number(buyingQuantity), equinorSelectedPlan.total_duration_days || equinorSelectedPlan.days || 30, equinorSelectedPlan.payout_cycle_days || equinorSelectedPlan.tPlusDays || 1, getAudienceType(equinorSelectedPlan));
+                    await handleInvest(
+                      equinorSelectedPlan.name, 
+                      equinorSelectedPlan.buyAmount || equinorSelectedPlan.min || 0, 
+                      equinorSelectedPlan.roi || 0, 
+                      equinorSelectedPlan.days || 30, 
+                      equinorSelectedPlan.type, 
+                      equinorSelectedPlan.fixedDailyReturn, 
+                      equinorSelectedPlan.tPlusDays, 
+                      Number(buyingQuantity) || 1, 
+                      equinorSelectedPlan.total_duration_days || equinorSelectedPlan.days || 30, 
+                      equinorSelectedPlan.payout_cycle_days || equinorSelectedPlan.tPlusDays || 1, 
+                      getAudienceType(equinorSelectedPlan)
+                    );
                   }}
-                  className={`flex-1 py-3 rounded-full text-white font-semibold text-[15px] shadow-sm transform transition ${isProcessing ? 'bg-gray-400 scale-[0.98]' : 'bg-[#7367F0] hover:bg-[#7367F0]/90 active:scale-95'}`}
+                  className={`flex-1 py-3 rounded-full text-white font-bold text-[15px] shadow-md shadow-[#7B2FF7]/30 transform transition ${isProcessing ? 'bg-gray-500/80 scale-[0.98] cursor-not-allowed' : 'bg-gradient-to-r from-[#7B2FF7] to-[#9D52FF] hover:opacity-90 active:scale-95'}`}
                 >
                   {isProcessing ? "Processing..." : "Confirm"}
                 </button>
@@ -5936,7 +7174,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Setup</h2>
@@ -5978,7 +7216,7 @@ function MainApp() {
             
             {/* Primary Action Button */}
             <div className="px-5 pb-safe pb-8 z-10 pt-10">
-              <button 
+              <button type="button" 
                 onClick={() => {
                   logout();
                   setActiveModal(null);
@@ -5998,7 +7236,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Enter Mobile Number</h2>
@@ -6017,7 +7255,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button
+                <button type="button"
                   onClick={() => {
                     if (!setupPhoneValue) {
                       triggerVisualNotification("alert", "Notice", "Please enter a valid phone number.");
@@ -6043,7 +7281,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Set Login Password</h2>
@@ -6073,7 +7311,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button
+                <button type="button"
                   onClick={async () => {
                     if (currentUser?.password && setupOldPasswordValue !== currentUser.password) {
                       triggerVisualNotification("alert", "Notice", "Incorrect old password.");
@@ -6105,7 +7343,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Language</h2>
@@ -6142,7 +7380,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Set Balance Alert</h2>
@@ -6161,7 +7399,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button
+                <button type="button"
                   onClick={() => {
                     const thresholdNum = Number(setupAlertThresholdValue);
                     if (isNaN(thresholdNum) || thresholdNum < 0) {
@@ -6193,7 +7431,7 @@ function MainApp() {
 
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10">
-              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
+              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-lg font-bold text-white w-full text-center pointer-events-none select-none">
@@ -6224,8 +7462,8 @@ function MainApp() {
                  >
                    <option value="all">All Statuses</option>
                    <option value="pending">Pending</option>
-                   <option value="completed">Completed</option>
-                   <option value="failed">Failed</option>
+                   <option value="approved">Approved</option>
+                   <option value="rejected">Rejected</option>
                  </select>
                  
                  <select 
@@ -6247,19 +7485,19 @@ function MainApp() {
                       fundingTab === 'all' ? 'translate-x-0' : fundingTab === 'deposit' ? 'translate-x-[calc(100%+4px)]' : 'translate-x-[calc(200%+8px)]'
                     }`}
                   />
-                  <button 
+                  <button type="button" 
                      onClick={() => setFundingTab('all')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'all' ? 'text-white' : 'text-white/60'}`}
                   >
                      All
                   </button>
-                  <button 
+                  <button type="button" 
                      onClick={() => setFundingTab('deposit')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'deposit' ? 'text-white' : 'text-white/60'}`}
                   >
                      Recharge
                   </button>
-                  <button 
+                  <button type="button" 
                      onClick={() => setFundingTab('withdrawal')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'withdrawal' ? 'text-white' : 'text-white/60'}`}
                   >
@@ -6326,12 +7564,54 @@ function MainApp() {
                             <span className={`font-bold text-[16px] ${t.type === 'deposit' ? 'text-[#00D4FF]' : 'text-[#FF4DA8]'}`}>
                               {t.type === 'deposit' ? '+' : '-'}{formatCurrency(t.amount)}
                             </span>
-                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full flex items-center gap-1.5 ${t.status === 'completed' ? 'bg-green-500/20 text-green-400' : t.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-red-500/20 text-red-400'}`}>
-                              {t.status === 'completed' && <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shadow-[0_0_5px_rgba(74,222,128,0.8)]"></span>}
+                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full flex items-center gap-1.5 ${t.status === 'approved' ? 'bg-green-500/20 text-green-400' : t.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-red-500/20 text-red-400'}`}>
+                              {t.status === 'approved' && <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shadow-[0_0_5px_rgba(74,222,128,0.8)]"></span>}
                               {t.status.charAt(0).toUpperCase() + t.status.slice(1)}
                             </span>
                           </div>
                         </div>
+                        {t.type === 'deposit' && (
+                          <div className="pt-3 border-t border-white/10 flex flex-col gap-2.5">
+                            <div className="bg-gradient-to-br from-purple-900/40 via-indigo-900/30 to-slate-900/60 p-3 rounded-xl border border-purple-500/30 text-xs space-y-2">
+                              <div className="flex items-center justify-between font-bold text-purple-200">
+                                <span className="flex items-center gap-1 text-[11px]">👥 Team Commission (Generated ABC)</span>
+                                <span className="text-emerald-400 font-extrabold text-xs">{formatCurrency(t.amount * 0.12)}</span>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level A (10%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(t.amount * 0.10)}</div>
+                                </div>
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level B (1%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(t.amount * 0.01)}</div>
+                                </div>
+                                <div className="bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                  <div className="text-white/60 text-[9px] uppercase font-semibold">Level C (1%)</div>
+                                  <div className="text-emerald-300 font-bold mt-0.5">{formatCurrency(t.amount * 0.01)}</div>
+                                </div>
+                              </div>
+                              <p className="text-[10px] text-purple-200/80 leading-snug">
+                                ✨ Invite friends to join your Team A, B, and C to earn continuous 10% + 1% + 1% product purchase commissions!
+                              </p>
+                            </div>
+
+                            <div className="flex gap-2">
+                              <button type="button"
+                                onClick={() => setSelectedReceiptTx(t)}
+                                className="flex-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm"
+                              >
+                                <Printer className="w-3.5 h-3.5" /> View / Print Receipt
+                              </button>
+                              <button type="button"
+                                onClick={() => shareTxToTelegram(t, users)}
+                                className="bg-[#0088cc]/20 hover:bg-[#0088cc]/30 text-[#0088cc] border border-[#0088cc]/40 font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm"
+                              >
+                                <TelegramIcon className="w-3.5 h-3.5" /> Share
+                              </button>
+                            </div>
+                          </div>
+                        )}
                         {t.type === 'deposit' && t.status === 'rejected' && (
                           <div className="pt-3 mt-1 border-t border-white/10">
                             <p className="text-[12px] text-red-400 font-medium leading-snug">
@@ -6353,7 +7633,7 @@ function MainApp() {
                             </div>
                           </div>
                         )}
-                        {t.type === 'withdrawal' && t.status === 'completed' && (
+                        {t.type === 'withdrawal' && t.status === 'approved' && (
                           <div className="pt-2 border-t border-white/5">
                             <div className="flex justify-between items-center text-[10px] text-white/50 mb-2 font-medium px-1">
                               <span className="text-green-400">Submitted</span>
@@ -6380,7 +7660,7 @@ function MainApp() {
             
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between h-[48px] px-4 relative shrink-0 z-10 w-full">
-              <button 
+              <button type="button" 
                 onClick={() => setActiveModal(null)} 
                 className="w-[44px] h-[44px] flex items-center justify-center -ml-2 text-white active:opacity-70"
               >
@@ -6394,12 +7674,12 @@ function MainApp() {
 
             {/* Tab Switcher */}
             <div className="flex flex-row justify-evenly h-[48px] z-10 w-full mb-2">
-              <button onClick={() => setDepositMethod("ngn")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "ngn" && "opacity-50"}`}>
+              <button type="button" onClick={() => setDepositMethod("ngn")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "ngn" && "opacity-50"}`}>
                 <span className="text-white font-medium text-base">Money</span>
                 {depositMethod === "ngn" && <div className="absolute bottom-0 w-8 h-[2px] bg-[#7B2FF7]"></div>}
               </button>
               {adminUsdtAddress && (
-                 <button onClick={() => setDepositMethod("usdt")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "usdt" && "opacity-50"}`}>
+                 <button type="button" onClick={() => setDepositMethod("usdt")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "usdt" && "opacity-50"}`}>
                    <span className="text-white font-medium text-base">USDT</span>
                    {depositMethod === "usdt" && <div className="absolute bottom-0 w-8 h-[2px] bg-[#7B2FF7]"></div>}
                  </button>
@@ -6414,9 +7694,9 @@ function MainApp() {
                 <div className="flex justify-between items-center mb-4">
                   <div className="flex items-center gap-1">
                     <div className="w-6 h-6 rounded-full bg-[#7B2FF7]/10 flex items-center justify-center text-[#7B2FF7] font-bold text-xs pl-0.5">₦</div>
-                    <button 
+                    <button type="button" 
                       onClick={() => {
-                        setFundingTab("recharge");
+                        setFundingTab("deposit");
                         setActiveModal("fundingDetails");
                       }}
                       className="text-[#7B2FF7] text-sm font-medium"
@@ -6433,7 +7713,7 @@ function MainApp() {
                 {/* Amount Grid */}
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {[12000, 50000, 100000, 500000, 1000000, 2000000].map(amount => (
-                    <button
+                    <button type="button"
                       key={amount}
                       onClick={() => {
                         triggerHaptic();
@@ -6444,7 +7724,7 @@ function MainApp() {
                       } active:scale-95 transition-transform`}
                     >
                       <span className={`text-[13px] font-bold tracking-tight ${Number(depositAmount) === amount ? 'text-white' : 'text-[#212121]'}`}>
-                        ₦{(amount / 1000).toLocaleString()}K
+                        ₦{Number(amount / 1000 || 0).toLocaleString()}K
                       </span>
                     </button>
                   ))}
@@ -6479,7 +7759,7 @@ function MainApp() {
                   </div>
                   <div className="bg-[#F5F5F5] rounded-xl p-3 flex items-center justify-between gap-2 border border-gray-200">
                     <span className="text-[#212121] text-[13px] font-mono font-medium truncate flex-1">{adminUsdtAddress}</span>
-                    <button 
+                    <button type="button" 
                       onClick={() => {
                         navigator.clipboard.writeText(adminUsdtAddress);
                         triggerVisualNotification("alert", "Notice", "Address copied!");
@@ -6516,7 +7796,7 @@ function MainApp() {
 
               {Number(depositAmount) >= 6000 ? (
                 depositMethod === "usdt" ? (
-                  <button
+                  <button type="button"
                     onClick={async () => {
                       if (isProcessing) return;
                       triggerHaptic();
@@ -6554,25 +7834,22 @@ function MainApp() {
                             setDepositAmount("");
                             setDepositReference("");
                             setSuccessAnimType("deposit");
-                            setSuccessAnimTitle("Deposit Requested");
-                            setSuccessAnimMessage("Deposit request submitted! Please send your payment proof to the manager via CS chat or Telegram for approval.");
+                            setSuccessAnimTitle("🎉 CONGRATULATIONS!");
+                            setSuccessAnimMessage("Congratulations on taking a bold step toward financial growth! 💎 Your deposit of ₦" + (amt ? amt.toLocaleString() : "") + " has been submitted successfully. Keep funding your account to power up your EQ Global investments and maximize your daily passive earnings! 🚀");
                             setSuccessAnimAmount(amt);
                             setActiveModal("successAnimated");
                     }}
                     className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-blue-600 text-white active:scale-95 transition-transform shadow-md shadow-blue-600/30"
                   >{isProcessing ? "Processing..." : "Confirm Payment"}</button>
                 ) : (
-                  <button
-                    onClick={() => {
+                  <button type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
                       triggerHaptic();
-                      if (systemDepositAccounts.length === 0) {
-                        triggerVisualNotification("alert", "Notice", "No deposit accounts available. Please try again later or use USDT.");
-                        return;
-                      }
-                      setDepositCheckoutTimer(1800);
-                      setDepositCheckoutAccountIndex(Math.floor(Math.random() * systemDepositAccounts.length));
-                      setDepositCheckoutStep(1);
                       setActiveModal("depositCheckout");
+                      setDepositCheckoutStep(1);
+                      setDepositCheckoutTimer(1800);
                     }}
                     className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] text-white active:opacity-80 transition-opacity"
                   >
@@ -6580,7 +7857,7 @@ function MainApp() {
                   </button>
                 )
               ) : (
-                <button disabled className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] opacity-50 text-white cursor-not-allowed">
+                <button type="button" disabled className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] opacity-50 text-white cursor-not-allowed">
                   Payment
                 </button>
               )}
@@ -6592,7 +7869,7 @@ function MainApp() {
         {activeModal === "depositCheckout" && (
           <div className="absolute inset-0 z-50 flex flex-col bg-slate-50 overflow-y-auto pt-safe pb-safe pb-10">
             <div className="flex flex-row items-center justify-between h-[56px] px-4 shrink-0 bg-white border-b border-slate-200">
-              <button onClick={() => setActiveModal("deposit")} className="text-slate-900">
+              <button type="button" onClick={() => setActiveModal("deposit")} className="text-slate-900">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-slate-900 font-bold text-lg pointer-events-none">Transfer Required</h2>
@@ -6630,53 +7907,63 @@ function MainApp() {
                 <p className="text-slate-500 text-[10px] mt-2 leading-relaxed">Please complete the transfer to the account below within the time limit. If time expires, a new account will appear.</p>
               </div>
 
-              {systemDepositAccounts.length > 0 && (
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-2">
-                  <div className="bg-slate-100/50 p-2 border-b border-slate-200 text-center">
-                    <h4 className="text-slate-600 font-bold text-sm uppercase tracking-wide">Deposit Destination</h4>
-                  </div>
-                  <div className="p-2 flex flex-col gap-2">
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                      <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Amount</span>
-                      <span className="text-xl font-bold text-slate-900">₦{Number(depositAmount).toLocaleString()}</span>
+              {(() => {
+                const effectiveAccounts = systemDepositAccounts.length > 0 ? systemDepositAccounts : [{
+                  id: 'e4460ca9-bf6c-46f9-90d3-1c884d0341ae',
+                  bankName: 'PalmPay',
+                  accountName: 'Amagai Jibaniya',
+                  accountNumber: '8120124114'
+                }];
+                const currentAccount = effectiveAccounts[depositCheckoutAccountIndex % effectiveAccounts.length];
+
+                return (
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-2">
+                    <div className="bg-slate-100/50 p-2 border-b border-slate-200 text-center">
+                      <h4 className="text-slate-600 font-bold text-sm uppercase tracking-wide">Deposit Destination</h4>
                     </div>
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                      <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Bank Name</span>
-                      <span className="text-slate-900 font-bold text-sm">{systemDepositAccounts[depositCheckoutAccountIndex % systemDepositAccounts.length]?.bankName}</span>
-                    </div>
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                      <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Account Name</span>
-                      <span className="text-slate-900 font-bold text-sm tracking-wide">{systemDepositAccounts[depositCheckoutAccountIndex % systemDepositAccounts.length]?.accountName}</span>
-                    </div>
-                    <div className="flex flex-col gap-1 pt-1">
-                      <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Account Number</span>
-                      <div className="flex gap-2">
-                        <div className="flex-1 bg-slate-50 rounded-xl border border-slate-200 p-3 flex items-center justify-between font-mono text-slate-900 font-bold text-lg tracking-wider shadow-inner">
-                          {systemDepositAccounts[depositCheckoutAccountIndex % systemDepositAccounts.length]?.accountNumber}
+                    <div className="p-2 flex flex-col gap-2">
+                      <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                        <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Amount</span>
+                        <span className="text-xl font-bold text-slate-900">₦{Number(depositAmount).toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                        <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Bank Name</span>
+                        <span className="text-slate-900 font-bold text-sm">{currentAccount?.bankName}</span>
+                      </div>
+                      <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                        <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Account Name</span>
+                        <span className="text-slate-900 font-bold text-sm tracking-wide">{currentAccount?.accountName}</span>
+                      </div>
+                      <div className="flex flex-col gap-1 pt-1">
+                        <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">Account Number</span>
+                        <div className="flex gap-2">
+                          <div className="flex-1 bg-slate-50 rounded-xl border border-slate-200 p-3 flex items-center justify-between font-mono text-slate-900 font-bold text-lg tracking-wider shadow-inner">
+                            {currentAccount?.accountNumber}
+                          </div>
+                          <button type="button"
+                            onClick={(e) => {
+                              const btn = e.currentTarget;
+                              navigator.clipboard.writeText(currentAccount?.accountNumber || "").catch(() => {});
+                              setDepositCheckoutStep(2);
+                              btn.innerText = "Copied!";
+                              btn.classList.add("bg-green-600");
+                              btn.classList.remove("bg-blue-600");
+                              setTimeout(() => {
+                                btn.innerText = "Copy";
+                                btn.classList.remove("bg-green-600");
+                                btn.classList.add("bg-blue-600");
+                              }, 2000);
+                            }}
+                            className="px-6 w-[80px] bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold active:scale-95 transition-transform shadow-md"
+                          >
+                            Copy
+                          </button>
                         </div>
-                        <button
-                          onClick={(e) => {
-                            const btn = e.currentTarget;
-                            navigator.clipboard.writeText(systemDepositAccounts[depositCheckoutAccountIndex % systemDepositAccounts.length]?.accountNumber || "").catch(() => {});
-                            setDepositCheckoutStep(2);
-                            btn.innerText = "Copied!";
-                            btn.classList.add("bg-green-600");
-                            btn.classList.remove("bg-blue-600");
-                            setTimeout(() => {
-                              btn.innerText = "Copy";
-                              btn.classList.remove("bg-green-600");
-                              btn.classList.add("bg-blue-600");
-                            }, 2000);
-                          }}
-                          className="px-6 w-[80px] bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold active:scale-95 transition-transform shadow-md"
-                        >
-                          Copy
-                        </button>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="mt-1 bg-white p-3 rounded-2xl shadow-sm border border-slate-100 flex flex-col gap-2">
                 <span className="text-slate-600 font-bold text-sm uppercase tracking-wide">Bank Transaction Note / Narration</span>
@@ -6685,7 +7972,7 @@ function MainApp() {
                 </p>
               </div>
 
-              <button
+              <button type="button"
                 onClick={async () => {
                   if (isProcessing) return;
                   triggerHaptic();
@@ -6712,7 +7999,13 @@ function MainApp() {
                   await new Promise(r => setTimeout(r, stepTime));
                   setPaymentProcessingState({ step: 3, message: "Finalizing request..." });
                   await new Promise(r => setTimeout(r, stepTime));
-                  const targetAccount = systemDepositAccounts[depositCheckoutAccountIndex % systemDepositAccounts.length];
+                  const effectiveAccounts = systemDepositAccounts.length > 0 ? systemDepositAccounts : [{
+                    id: 'e4460ca9-bf6c-46f9-90d3-1c884d0341ae',
+                    bankName: 'PalmPay',
+                    accountName: 'Amagai Jibaniya',
+                    accountNumber: '8120124114'
+                  }];
+                  const targetAccount = effectiveAccounts[depositCheckoutAccountIndex % effectiveAccounts.length];
                   const { success } = await requestDeposit(amt, finalReference, targetAccount, currentUser?.bankDetails);
                   if (!success) {
                      setPaymentProcessingState(null);
@@ -6724,8 +8017,8 @@ function MainApp() {
                         setDepositAmount("");
                         setDepositReference("");
                         setSuccessAnimType("deposit");
-                        setSuccessAnimTitle("Deposit Requested");
-                        setSuccessAnimMessage("Deposit request submitted! Please send your payment proof to the manager via CS chat or Telegram for approval.");
+                        setSuccessAnimTitle("🎉 CONGRATULATIONS!");
+                        setSuccessAnimMessage("Congratulations on taking a bold step toward financial growth! 💎 Your deposit of ₦" + (amt ? amt.toLocaleString() : "") + " has been submitted successfully. Keep funding your account to power up your EQ Global investments and maximize your daily passive earnings! 🚀");
                         setSuccessAnimAmount(amt);
                         setActiveModal("successAnimated");
                 }}
@@ -6743,7 +8036,7 @@ function MainApp() {
             
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between h-[56px] relative shrink-0 z-10 w-full mb-4">
-              <button 
+              <button type="button" 
                 onClick={() => setActiveModal(null)} 
                 className="w-[44px] h-[44px] flex items-center justify-center -ml-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Go back"
@@ -6800,7 +8093,7 @@ function MainApp() {
             <div className="flex flex-col relative z-10 w-full mb-4">
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm font-medium text-white/80">Withdrawal amount</span>
-                <button 
+                <button type="button" 
                   role="button" 
                   aria-label="Go to Rules" 
                   onClick={() => setActiveModal("withdrawRules")}
@@ -6821,7 +8114,7 @@ function MainApp() {
                  />
               </div>
               <div className="mt-1">
-                <button 
+                <button type="button" 
                    role="button" 
                    onClick={() => {
                      triggerHaptic();
@@ -6837,7 +8130,7 @@ function MainApp() {
 
               <div className="flex justify-between items-center mb-4">
                  <span className="text-sm font-medium text-white/80">Total balance: {formatCurrency(currentUser?.balance || 0)}</span>
-                 <button 
+                 <button type="button" 
                    role="button" 
                    onClick={() => {
                      triggerHaptic();
@@ -6850,7 +8143,7 @@ function MainApp() {
                  </button>
               </div>
 
-              <button
+              <button type="button"
                 role="button"
                 className="w-full h-[48px] rounded-full bg-white/10 flex items-center justify-between px-5 active:opacity-70 transition-opacity"
                 onClick={() => {
@@ -6902,7 +8195,7 @@ function MainApp() {
             {/* Primary CTA */}
             <div className="shrink-0 mt-4 z-10 w-full relative">
               {currentUser?.bankDetails ? (
-                <button
+                <button type="button"
                   role="button"
                   onClick={handleWithdraw}
                   disabled={isProcessing || !withdrawAmount || Number(withdrawAmount) <= 0}
@@ -6911,7 +8204,7 @@ function MainApp() {
                   {isProcessing ? "Processing..." : "Withdraw"}
                 </button>
               ) : (
-                <button
+                <button type="button"
                   role="button"
                   onClick={() => {
                     setBankAccountNumber("");
@@ -6932,7 +8225,7 @@ function MainApp() {
         {activeModal === "withdrawRules" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
             <div className="bg-[#141a3a] border border-white/10 p-6 rounded-[2rem] w-full max-w-sm relative shadow-2xl flex flex-col">
-              <button
+              <button type="button"
                 onClick={() => setActiveModal("withdraw")}
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
               >
@@ -6950,7 +8243,7 @@ function MainApp() {
               </div>
               
               <div className="mt-6 border-t border-white/10 pt-4">
-                <button
+                <button type="button"
                   onClick={() => setActiveModal("withdraw")}
                   className="w-full h-12 bg-gradient-to-r from-[#00D4FF] to-[#3B82F6] rounded-full text-white font-bold tracking-wide active:scale-95 transition-transform"
                 >
@@ -6969,7 +8262,7 @@ function MainApp() {
             </div>
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between px-4 h-[56px] relative shrink-0 pt-safe z-10 w-full">
-              <button 
+              <button type="button" 
                 onClick={() => setActiveModal(null)} 
                 className="p-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Go back"
@@ -6983,49 +8276,64 @@ function MainApp() {
               <div className="w-10"></div>
             </div>
 
-            {/* Summary Card */}
-            <div className="px-4 mt-4 shrink-0 z-10 mb-4">
-              <div className="w-full h-[48px] rounded-[56px] bg-gradient-to-r from-[#7B2FF7] to-[#3A0CA3] flex flex-row items-center justify-between px-6 shadow-lg">
-                <span className="text-sm font-medium text-white/70">Commission</span>
-                <span className="text-xl font-bold text-white">{formatCurrency(currentUser?.referralEarnings || 0)}</span>
-              </div>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto scrollbar-hide z-10 pb-20 px-4">
-              {(() => {
-                const myCommissions = commissions.filter(c => c.userId === currentUser?.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-                if (myCommissions.length === 0) {
-                  return (
-                    <div className="h-full flex flex-col items-center justify-center -mt-20">
-                      <EquinorStar className="w-24 h-24 text-white/20 mb-4" />
+            {/* Content & Header */}
+            {(() => {
+              const myCommissions = commissions.filter(c => c.userId === currentUser?.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+              const totalComm = myCommissions.reduce((sum, c) => sum + Number(c.amount || 0), 0);
+              return (
+                <>
+                  {/* Summary Card */}
+                  <div className="px-4 mt-4 shrink-0 z-10 mb-4">
+                    <div className="w-full h-[48px] rounded-[56px] bg-gradient-to-r from-[#7B2FF7] to-[#3A0CA3] flex flex-row items-center justify-between px-6 shadow-lg">
+                      <span className="text-sm font-medium text-white/70">Commission</span>
+                      <span className="text-xl font-bold text-white">{formatCurrency(totalComm)}</span>
                     </div>
-                  );
-                }
+                  </div>
 
-                return (
-                  <div className="flex flex-col gap-3">
+                  {/* Content */}
+                  <div className="flex-1 overflow-y-auto scrollbar-hide z-10 pb-20 px-4">
+                    {myCommissions.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center -mt-20">
+                        <EquinorStar className="w-24 h-24 text-white/20 mb-4" />
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3">
                     {myCommissions.map(c => {
                       const fromUserFull = users.find(u => u.id === c.fromUserId);
+                      const isBlocked = c.type === 'deposit_blocked' || c.amount === 0;
                       return (
                         <div key={c.id} className="bg-white/5 rounded-xl p-4 border border-white/10 flex justify-between items-center">
                           <div className="flex flex-col">
-                            <span className="text-white font-semibold text-sm">
-                              {c.type === 'vip_upgrade' ? 'VIP Upgrade Bonus' : `Level ${c.level} Bonus`}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-white font-semibold text-sm">
+                                {c.type === 'vip_upgrade' ? 'VIP Upgrade Bonus' : `Level ${c.level} Bonus`}
+                              </span>
+                              {isBlocked && (
+                                <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-medium border border-amber-500/30">
+                                  Blocked
+                                </span>
+                              )}
+                            </div>
                             <span className="text-white/60 text-[10px] mt-0.5">{new Date(c.date).toLocaleString()}</span>
                             <span className="text-white/40 text-[10px] mt-0.5">From: {fromUserFull?.referralCode || "Unknown"}</span>
+                            {isBlocked && (
+                              <span className="text-amber-400/90 text-[10px] mt-1 font-medium" title="10% bonus already paid on first deposit of this invite">
+                                ℹ️ 10% bonus already paid on first deposit of this invite
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[#00D4FF] font-bold text-base">
-                            +{formatCurrency(c.amount)}
+                          <div className={isBlocked ? "text-slate-400 font-bold text-base" : "text-[#00D4FF] font-bold text-base"}>
+                            {isBlocked ? "₦0.00" : `+${formatCurrency(c.amount)}`}
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                );
-              })()}
-            </div>
+                )}
+              </div>
+            </>
+          );
+        })()}
           </div>
         )}
 
@@ -7037,7 +8345,7 @@ function MainApp() {
             </div>
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between px-4 h-[56px] relative shrink-0 pt-safe z-10 w-full">
-              <button 
+              <button type="button" 
                 onClick={() => setActiveModal(null)} 
                 className="p-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Back"
@@ -7100,7 +8408,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Add Deposit Account</h2>
-                <button
+                <button type="button"
                   onClick={() => setActiveModal(null)}
                   className="p-2 hover:bg-slate-100 rounded-full transition-colors"
                 >
@@ -7140,7 +8448,7 @@ function MainApp() {
                   />
                 </div>
                 
-                <button
+                <button type="button"
                   onClick={() => {
                     if (!newDepositAccountBank || !newDepositAccountName || !newDepositAccountNumber) return triggerVisualNotification("alert", "Notice", 'Please fill all fields');
                     addSystemDepositAccount({
@@ -7148,6 +8456,7 @@ function MainApp() {
                       accountName: newDepositAccountName,
                       accountNumber: newDepositAccountNumber
                     });
+                    triggerVisualNotification("alert", "Success", "Deposit account saved!");
                     setNewDepositAccountBank("Opay");
                     setNewDepositAccountName("");
                     setNewDepositAccountNumber("");
@@ -7167,7 +8476,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Add New Product</h2>
-                <button
+                <button type="button"
                   onClick={() => setActiveModal(null)}
                   className="text-slate-400 hover:text-[#0A0E2E] p-2"
                 >
@@ -7209,8 +8518,8 @@ function MainApp() {
                         setNewProductType("general");
                         setNewProductAudienceType("all");
                         setNewProductImageUrl("");
-                        setNewProductPromoUnlock("");
-                        setNewProductPromoClosing("");
+                        setNewProductPromoUnlock({ d: "", h: "", m: "", s: "" });
+                        setNewProductPromoClosing({ d: "", h: "", m: "", s: "" });
                         setNewProductCountsForVip(true);
                         setActiveModal(null);
                         // triggerVisualNotification("alert", "Notice", "Product added successfully!");
@@ -7451,7 +8760,7 @@ function MainApp() {
                   </label>
                   {newProductImageUrl && (
                     <div className="mt-2 w-full h-32 rounded-xl overflow-hidden bg-slate-100 relative group">
-                      <img src={newProductImageUrl} alt="Preview" className="w-full h-full object-cover" />
+                      <img src={newProductImageUrl} alt="Preview" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                       <button 
                          type="button"
                          onClick={() => setNewProductImageUrl("")}
@@ -7482,8 +8791,7 @@ function MainApp() {
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1">If set, product disappears after this countdown finishes.</p>
                 </div>
-                <button
-                  type="submit"
+                <button type="submit"
                   className="w-full bg-gradient-to-r from-[#7B2FF7] to-[#00D4FF] text-white py-4 rounded-xl font-bold tracking-wider mt-4"
                 >
                   Create Product
@@ -7508,7 +8816,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Edit Product</h2>
-                <button
+                <button type="button"
                   onClick={() => {
                     setActiveModal(null);
                     setEditingProduct(null);
@@ -7551,8 +8859,8 @@ function MainApp() {
                       setNewProductType("general");
                         setNewProductAudienceType("all");
                       setNewProductImageUrl("");
-                      setNewProductPromoUnlock("");
-                      setNewProductPromoClosing("");
+                      setNewProductPromoUnlock({ d: "", h: "", m: "", s: "" });
+                      setNewProductPromoClosing({ d: "", h: "", m: "", s: "" });
                       setNewProductCountsForVip(true);
                       setIsProcessingProduct(false);
                       setActiveModal(null);
@@ -7793,7 +9101,7 @@ function MainApp() {
                   </label>
                   {newProductImageUrl && (
                     <div className="mt-2 w-full h-32 rounded-xl overflow-hidden bg-slate-100 relative group">
-                      <img src={newProductImageUrl} alt="Preview" className="w-full h-full object-cover" />
+                      <img src={newProductImageUrl} alt="Preview" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                       <button 
                          type="button"
                          onClick={() => setNewProductImageUrl("")}
@@ -7824,8 +9132,7 @@ function MainApp() {
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1">If set, product disappears after this countdown finishes.</p>
                 </div>
-                <button
-                  type="submit"
+                <button type="submit"
                   className="w-full bg-gradient-to-r from-[#7B2FF7] to-[#00D4FF] text-white py-4 rounded-xl font-bold tracking-wider mt-4"
                 >
                   Update Product
@@ -7852,7 +9159,7 @@ function MainApp() {
 
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/90 active:scale-95 transition-transform z-10">
+              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/90 active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-lg font-bold text-white w-full text-center">
@@ -7902,7 +9209,7 @@ function MainApp() {
                   </div>
 
                   <div className="pt-8 mt-auto">
-                    <button
+                    <button type="button"
                       onClick={() => {
                         setBankAccountNumber("");
                         setBankAccountName("");
@@ -7959,7 +9266,7 @@ function MainApp() {
                   </div>
 
                   <div className="pt-8">
-                    <button
+                    <button type="button"
                       onClick={async () => {
                         if (!bankAccountName || !bankAccountNumber || !selectedBankCode) {
                           triggerVisualNotification("alert", "Notice", "Please fill out all fields.");
@@ -8017,7 +9324,7 @@ function MainApp() {
                   {announcement}
                 </p>
                 
-                <button 
+                <button type="button" 
                   onClick={() => setActiveModal(null)}
                   className="w-full py-4 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-bold text-[16px] shadow-[0_4px_12px_rgba(245,158,11,0.4)] active:scale-95 transition-transform"
                 >
@@ -8052,7 +9359,7 @@ function MainApp() {
                   </div>
                 </div>
                 
-                <button 
+                <button type="button" 
                   onClick={() => setActiveModal(null)}
                   className="w-full py-4 rounded-xl bg-gradient-to-r from-[#7B2FFF] to-[#00D4FF] text-white font-bold text-[16px] shadow-[0_4px_12px_rgba(123,47,255,0.4)] active:scale-95 transition-transform"
                 >
@@ -8078,9 +9385,23 @@ function MainApp() {
               
               {/* Content */}
               <div className="p-6 flex flex-col items-center text-center">
-                <p className="text-slate-600 text-[15px] font-medium leading-relaxed mb-4">
-                  Are you sure you want to withdraw <br/><span className="text-black font-bold text-xl block mt-2">₦{Number(withdrawAmount).toLocaleString()}</span>
+                <p className="text-slate-600 text-[14px] font-medium leading-relaxed mb-3">
+                  Withdrawal Request Summary
                 </p>
+                <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 flex flex-col gap-1.5 text-xs text-left">
+                  <div className="flex justify-between items-center text-slate-600">
+                    <span>Requested Amount:</span>
+                    <span className="font-bold text-slate-900">₦{Number(withdrawAmount || 0).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-pink-600 font-semibold">
+                    <span>12% Service Fee:</span>
+                    <span className="font-bold">- ₦{(Number(withdrawAmount || 0) * 0.12).toLocaleString()}</span>
+                  </div>
+                  <div className="border-t border-slate-200 pt-1.5 flex justify-between items-center text-xs font-bold text-emerald-600">
+                    <span>Net Payout Amount:</span>
+                    <span className="text-base font-extrabold text-emerald-700">₦{(Number(withdrawAmount || 0) * 0.88).toLocaleString()}</span>
+                  </div>
+                </div>
 
                 {/* Status Timeline Graphic */}
                 <div className="w-full bg-slate-50 rounded-xl p-4 mb-6 border border-slate-100 relative shadow-sm">
@@ -8112,13 +9433,13 @@ function MainApp() {
                 </div>
                 
                 <div className="flex gap-3 w-full">
-                  <button 
+                  <button type="button" 
                     onClick={() => setShowWithdrawConfirm(false)}
                     className="flex-1 py-3.5 rounded-xl border-2 border-slate-200 text-slate-600 font-bold active:scale-95 transition-transform"
                   >
                     Cancel
                   </button>
-                  <button 
+                  <button type="button" 
                     onClick={executeWithdrawal}
                     className="flex-1 py-3.5 rounded-xl bg-[#7B2FF7] text-white font-bold shadow-lg shadow-[#7B2FF7]/30 active:scale-95 transition-transform"
                   >
@@ -8141,6 +9462,11 @@ function MainApp() {
             gradientStart = "#F472B6";
             gradientEnd = "#BE185D";
             rgbColor = "255,0,127";
+          } else if (successAnimType === "deposit") {
+            primaryColor = "#2563EB";
+            gradientStart = "#60A5FA";
+            gradientEnd = "#1D4ED8";
+            rgbColor = "37,99,235";
           }
 
           return (
@@ -8150,10 +9476,15 @@ function MainApp() {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.8, opacity: 0, y: 30 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="bg-white border border-slate-200 rounded-3xl p-8 max-w-[340px] w-full flex flex-col items-center relative overflow-hidden"
+              className="bg-white border border-slate-200 rounded-3xl p-7 max-w-[340px] w-full flex flex-col items-center relative overflow-hidden"
               style={{ boxShadow: `0 20px 60px rgba(${rgbColor},0.3)` }}
             >
-              <div className="absolute top-0 w-full h-2" style={{ background: `linear-gradient(to right, ${primaryColor}, ${primaryColor}80)` }} />
+              {successAnimType === "deposit" && (
+                <div className="absolute inset-0 pointer-events-none z-0">
+                  <Confetti width={340} height={450} recycle={false} numberOfPieces={160} colors={['#3B82F6', '#10B981', '#F59E0B', '#60A5FA']} />
+                </div>
+              )}
+              <div className="absolute top-0 w-full h-2 z-10" style={{ background: `linear-gradient(to right, ${primaryColor}, ${gradientStart})` }} />
               {/* Animated Glow */}
               <motion.div 
                 animate={{ 
@@ -8216,7 +9547,7 @@ function MainApp() {
                   className="px-4 py-2 rounded-xl border font-black text-xl mb-3 z-10"
                   style={{ backgroundColor: `${primaryColor}15`, color: gradientEnd, borderColor: `${primaryColor}30`, boxShadow: `0 2px 10px rgba(${rgbColor},0.1)` }}
                 >
-                  +₦{successAnimAmount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                  +₦{Math.max(0, Number(successAnimAmount || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                 </motion.div>
               )}
 
@@ -8233,7 +9564,12 @@ function MainApp() {
                 initial={{ y: 10, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 1 }}
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setActiveModal(null);
+                  if (successAnimType === "deposit" || successAnimType === "withdraw") {
+                    setActiveTab("mine");
+                  }
+                }}
                 className="w-full py-4 rounded-2xl text-white font-black uppercase tracking-wider active:scale-95 transition-transform z-10 relative shadow-lg text-[15px]"
                 style={{ background: `linear-gradient(to right, ${gradientStart}, ${gradientEnd})`, boxShadow: `0 10px 25px -5px rgba(${rgbColor},0.4)` }}
               >
@@ -8308,7 +9644,7 @@ function MainApp() {
                 <h4 className="font-bold text-sm tracking-wide">{notif.title}</h4>
                 <p className="text-white/90 text-xs mt-0.5 leading-relaxed">{notif.message}</p>
               </div>
-              <button onClick={() => setNotifications(prev => prev.filter(n => n.id !== notif.id))} className="shrink-0 text-white/70 hover:text-white active:scale-95 transition-all">
+              <button type="button" onClick={() => setNotifications(prev => prev.filter(n => n.id !== notif.id))} className="shrink-0 text-white/70 hover:text-white active:scale-95 transition-all">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
               </button>
             </motion.div>
@@ -8318,7 +9654,7 @@ function MainApp() {
 
       {/* Support Chat Floating Button */}
       {currentUser && !isChatOpen && showInAppCS && (
-        <button
+        <button type="button"
           onClick={() => setIsChatOpen(true)}
           className="absolute bottom-24 right-4 w-14 h-14 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full shadow-lg flex items-center justify-center z-40 transform transition hover:scale-105 active:scale-95"
         >
@@ -8355,13 +9691,88 @@ function MainApp() {
                       Online
                     </span>
                   </div>
-                  <p className="text-[12px] text-white/70">We typically reply in a few minutes</p>
+                  <p className="text-[12px] text-white/70">
+                    {currentUser?.role === 'admin' && adminChatUserContext 
+                      ? 'Chatting with targeted user' 
+                      : 'We typically reply in a few minutes'}
+                  </p>
                 </div>
               </div>
-              <button onClick={() => setIsChatOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors">
+              <button type="button" onClick={() => setIsChatOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Admin CS Chat Selected User Info Banner */}
+            {currentUser?.role === 'admin' && adminChatUserContext && (() => {
+              const targetUser = users.find(u => u.id === adminChatUserContext);
+              if (!targetUser) return null;
+
+              // Calculate team sizes A, B, C
+              const { levelA, levelB, levelC } = getTeamLevels(targetUser, users);
+
+              // Calculate active investments
+              const activeInvs = investments.filter(inv => inv.userId === targetUser.id && inv.status === 'active');
+              const vipName = VIP_LEVELS[targetUser.vipLevelIndex || 0]?.name || 'VIP0';
+
+              return (
+                <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-3.5 border-b border-indigo-500/30 shadow-md shrink-0">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#7B2FFF] to-purple-500 flex items-center justify-center font-bold text-sm text-white shadow-md border border-white/20 shrink-0">
+                        {targetUser.name ? targetUser.name.charAt(0).toUpperCase() : 'U'}
+                      </div>
+                      <div>
+                        <div className="font-bold text-sm text-white flex items-center gap-2 leading-tight">
+                          <span>{targetUser.name || 'User ' + targetUser.phone}</span>
+                          <span className="bg-[#7B2FFF]/40 text-purple-200 border border-purple-400/40 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide">
+                            {vipName}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-300 mt-0.5 flex flex-wrap items-center gap-2">
+                          <span>Phone: <strong className="text-white font-mono">{targetUser.phone || 'N/A'}</strong></span>
+                          <span className="text-white/30">•</span>
+                          <span>ID: <strong className="text-cyan-300 font-mono">{targetUser.referralCode || targetUser.id}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Account Balance</div>
+                      <div className="text-base font-black text-emerald-400 tracking-tight">{formatCurrency(targetUser.balance || 0)}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {/* Referral Team Sizes A, B, C */}
+                    <div className="bg-white/5 p-2 rounded-xl border border-white/10 flex flex-col gap-1">
+                      <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center justify-between">
+                        <span>Referral Team</span>
+                        <span className="text-indigo-300 font-extrabold">Total: {levelA.length + levelB.length + levelC.length}</span>
+                      </div>
+                      <div className="flex items-center justify-between font-bold text-[11px] mt-0.5">
+                        <span className="bg-blue-500/20 text-blue-300 border border-blue-400/20 px-1.5 py-0.5 rounded">A: {levelA.length}</span>
+                        <span className="bg-purple-500/20 text-purple-300 border border-purple-400/20 px-1.5 py-0.5 rounded">B: {levelB.length}</span>
+                        <span className="bg-pink-500/20 text-pink-300 border border-pink-400/20 px-1.5 py-0.5 rounded">C: {levelC.length}</span>
+                      </div>
+                    </div>
+
+                    {/* Active Products */}
+                    <div className="bg-white/5 p-2 rounded-xl border border-white/10 flex flex-col gap-1">
+                      <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center justify-between">
+                        <span>Active Products</span>
+                        <span className="text-emerald-400 font-extrabold">{activeInvs.length} Active</span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-200 truncate mt-0.5" title={activeInvs.map(i => i.planName).join(', ')}>
+                        {activeInvs.length > 0 
+                          ? activeInvs.map(i => i.planName).join(', ') 
+                          : <span className="text-slate-400 italic font-normal">None purchased</span>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Message Area */}
             <div 
@@ -8369,55 +9780,155 @@ function MainApp() {
               ref={chatScrollRef}
               onScroll={handleChatScroll}
             >
-              <div className="flex flex-col gap-1 items-start max-w-[85%]">
-                <div className="bg-white text-slate-800 p-3 rounded-2xl rounded-tl-sm shadow-sm border border-slate-100 text-[14px]">
-                  Hello! How can I help you today?
-                </div>
-                <span className="text-[10px] text-slate-400 ml-1">Current Session</span>
-              </div>
-              
-              {chatMessages.filter(m => {
-                if (currentUser?.role === 'admin') {
-                   if (adminChatUserContext) {
-                     return m.senderId === adminChatUserContext || m.receiverId === adminChatUserContext;
-                   }
-                   return true;
-                }
-                return m.senderId === currentUser?.id || m.receiverId === currentUser?.id;
-              }).map((msg) => {
-                const isMine = msg.senderId === currentUser?.id;
-                const txt = (msg.text || '').trim();
-                const isImageMsg = txt.includes('IMAGE:::') || (txt.startsWith('http') && txt.includes('cloudinary.com'));
-                let imgUrl = txt.replace('IMAGE:::', '').trim();
-                
-                return (
-                  <div key={msg.id} className={`flex flex-col gap-1 max-w-[85%] ${isMine ? 'self-end items-end' : 'self-start items-start'}`}>
-                    <div className={`p-3 rounded-2xl shadow-sm text-[14px] leading-snug overflow-hidden break-words ${isImageMsg ? 'bg-transparent !p-0 shadow-none border-none' : isMine ? 'bg-[#7B2FFF] text-white rounded-tr-sm' : 'bg-white text-slate-800 border border-slate-100 rounded-tl-sm'}`}>
-                      {isImageMsg ? (
-                        <div onClick={() => setViewImage(imgUrl)} className="cursor-pointer">
-                          <img src={imgUrl} alt="Attachment" className="max-w-[220px] sm:max-w-[260px] max-h-[300px] object-cover rounded-xl border-2 border-white/20 bg-black/5" />
-                        </div>
-                      ) : (
-                        txt
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mx-1">
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 
-                        {currentUser?.role === 'admin' && !isMine ? ` (from ${users.find(u=>u.id === msg.senderId)?.email || msg.senderId})` : ''}
-                      </span>
-                      {currentUser?.role === 'admin' && !isMine && !adminChatUserContext && (
-                        <button 
-                          onClick={() => setAdminChatUserContext(msg.senderId)}
-                          className="text-[10px] text-blue-500 hover:underline font-bold"
-                        >
-                          Reply
-                        </button>
-                      )}
-                    </div>
+              {currentUser?.role === 'admin' && !adminChatUserContext ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 mb-2">
+                    <input
+                      type="text"
+                      placeholder="Search name, phone or ID..."
+                      value={chatSearchQuery}
+                      onChange={(e) => setChatSearchQuery(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-[#7B2FFF]"
+                    />
                   </div>
-                );
-              })}
+                  <div className="text-xs text-slate-500 font-bold uppercase tracking-wider mb-2">Conversations</div>
+                  {(() => {
+                    // Group messages by user
+                    const userChats = new Map<string, { latestMsg: any, unreadCount: number }>();
+                    
+                    chatMessages.forEach(m => {
+                      // Only care about messages involving admin and users
+                      const otherUserId = m.senderId === currentUser.id ? m.receiverId : m.senderId;
+                      if (!otherUserId) return;
+                      
+                      const isUnread = m.senderId === otherUserId && new Date(m.timestamp).getTime() > (adminReadTimestamps[otherUserId] || 0);
+                      
+                      const current = userChats.get(otherUserId);
+                      if (!current || new Date(m.timestamp).getTime() > new Date(current.latestMsg.timestamp).getTime()) {
+                        userChats.set(otherUserId, { 
+                          latestMsg: m, 
+                          unreadCount: (current?.unreadCount || 0) + (isUnread ? 1 : 0) 
+                        });
+                      } else if (isUnread) {
+                        current.unreadCount += 1;
+                      }
+                    });
+                    
+                    let filteredUsers: any[] = [];
+                    if (chatSearchQuery) {
+                       const query = chatSearchQuery.toLowerCase();
+                       filteredUsers = users.filter(u => 
+                          u.id.toLowerCase().includes(query) || 
+                          (u.phone && u.phone.toLowerCase().includes(query)) ||
+                          (u.name && u.name.toLowerCase().includes(query)) ||
+                          (u.referralCode && u.referralCode.toLowerCase().includes(query))
+                       );
+                       // Add to userChats if not present
+                       filteredUsers.forEach(u => {
+                          if (!userChats.has(u.id)) {
+                              userChats.set(u.id, { latestMsg: { text: "No previous messages", timestamp: new Date(0).toISOString() }, unreadCount: 0 });
+                          }
+                       });
+                    }
+
+                    return Array.from(userChats.entries())
+                      .sort((a, b) => new Date(b[1].latestMsg.timestamp).getTime() - new Date(a[1].latestMsg.timestamp).getTime())
+                      .filter(([userId, _]) => {
+                         if (!chatSearchQuery) return true;
+                         const user = users.find(u => u.id === userId);
+                         const query = chatSearchQuery.toLowerCase();
+                         return userId.toLowerCase().includes(query) || 
+                                (user?.phone && user.phone.toLowerCase().includes(query)) ||
+                                (user?.name && user.name.toLowerCase().includes(query)) ||
+                                (user?.referralCode && user.referralCode.toLowerCase().includes(query)) ||
+                                (user?.email && user.email.toLowerCase().includes(query));
+                      })
+                      .map(([userId, { latestMsg, unreadCount }]) => {
+                        const user = users.find(u => u.id === userId);
+                        const vipName = VIP_LEVELS[user?.vipLevelIndex || 0]?.name || 'VIP0';
+                        const userActiveCount = investments.filter(i => i.userId === userId && i.status === 'active').length;
+                        return (
+                          <div 
+                            key={userId} 
+                            onClick={() => setAdminChatUserContext(userId)}
+                            className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex items-center justify-between cursor-pointer hover:border-[#7B2FFF] active:scale-95 transition-all"
+                          >
+                            <div className="flex flex-col gap-1 w-full">
+                              <div className="text-sm font-bold text-slate-800 flex items-center justify-between">
+                                <div className="flex items-center gap-1.5">
+                                  <span>{user?.name || user?.phone || user?.email || userId}</span>
+                                  <span className="bg-purple-100 text-[#7B2FFF] text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-purple-200">
+                                    {vipName}
+                                  </span>
+                                </div>
+                                {unreadCount > 0 && (
+                                  <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                                    {unreadCount} new
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                                <span>Phone: <strong className="text-slate-700">{user?.phone || 'N/A'}</strong></span>
+                                <span>•</span>
+                                <span>ID: <strong className="text-[#7B2FFF]">{user?.referralCode || userId}</strong></span>
+                                <span>•</span>
+                                <span>Bal: <strong className="text-emerald-600">{formatCurrency(user?.balance || 0)}</strong></span>
+                                <span>•</span>
+                                <span>Act: <strong className="text-blue-600">{userActiveCount}</strong></span>
+                              </div>
+                              <div className="text-xs text-slate-400 truncate mt-0.5">
+                                {latestMsg.text.startsWith('IMAGE:::') ? '📷 Sent an image' : latestMsg.text}
+                              </div>
+                            </div>
+                            <div className="text-[10px] text-slate-400 shrink-0 self-start ml-2">
+                              {new Date(latestMsg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          </div>
+                        );
+                      });
+                  })()}
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-1 items-start max-w-[85%]">
+                    <div className="bg-white text-slate-800 p-3 rounded-2xl rounded-tl-sm shadow-sm border border-slate-100 text-[14px]">
+                      Hello! How can I help you today?
+                    </div>
+                    <span className="text-[10px] text-slate-400 ml-1">Current Session</span>
+                  </div>
+                  
+                  {chatMessages.filter(m => {
+                    if (currentUser?.role === 'admin') {
+                      return m.senderId === adminChatUserContext || m.receiverId === adminChatUserContext;
+                    }
+                    return m.senderId === currentUser?.id || m.receiverId === currentUser?.id;
+                  }).map((msg) => {
+                    const isMine = msg.senderId === currentUser?.id;
+                    const txt = (msg.text || '').trim();
+                    const isImageMsg = txt.includes('IMAGE:::') || (txt.startsWith('http') && txt.includes('cloudinary.com'));
+                    let imgUrl = txt.replace('IMAGE:::', '').trim();
+                    
+                    return (
+                      <div key={msg.id} className={`flex flex-col gap-1 max-w-[85%] ${isMine ? 'self-end items-end' : 'self-start items-start'}`}>
+                        <div className={`p-3 rounded-2xl shadow-sm text-[14px] leading-snug overflow-hidden break-words ${isImageMsg ? 'bg-transparent !p-0 shadow-none border-none' : isMine ? 'bg-[#7B2FFF] text-white rounded-tr-sm' : 'bg-white text-slate-800 border border-slate-100 rounded-tl-sm'}`}>
+                          {isImageMsg ? (
+                            <div onClick={() => setViewImage(imgUrl)} className="cursor-pointer">
+                              <img src={imgUrl} alt="Attachment" className="max-w-[220px] sm:max-w-[260px] max-h-[300px] object-cover rounded-xl border-2 border-white/20 bg-black/5" referrerPolicy="no-referrer" />
+                            </div>
+                          ) : (
+                            txt
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mx-1">
+                          <span className="text-[10px] text-slate-400">
+                            {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
             </div>
 
             {/* Input Area */}
@@ -8436,7 +9947,7 @@ function MainApp() {
                     })}
                   </select>
                   {adminChatUserContext && (
-                    <button 
+                    <button type="button" 
                       onClick={() => setAdminChatUserContext(null)}
                       className="w-full px-3 py-2 bg-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-300"
                     >
@@ -8492,7 +10003,7 @@ function MainApp() {
                   className="flex-1 h-[48px] bg-slate-100/80 border border-slate-200 rounded-[24px] px-5 text-[14px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/50 focus:border-[#7B2FFF] transition-all"
                   placeholder="Type a message..."
                 />
-                <button
+                <button type="button"
                   onClick={() => {
                     if (chatInput.trim()) {
                       if (currentUser?.role === 'admin' && !adminChatUserContext) return triggerVisualNotification("alert", "Notice", "Select a user to reply to!");
@@ -8508,6 +10019,173 @@ function MainApp() {
             </div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {selectedReceiptTx && (() => {
+          const txUser = users.find(u => u.id === selectedReceiptTx.userId);
+          const amt = Number(selectedReceiptTx.amount || 0);
+          const commA = amt * 0.10;
+          const commB = amt * 0.01;
+          const commC = amt * 0.01;
+          const totalABC = amt * 0.12;
+
+          let levelAInviter = 'N/A';
+          if (txUser?.referredBy) {
+            const parentUser = users.find(u => String(u.referralCode) === String(txUser.referredBy));
+            levelAInviter = parentUser ? `${parentUser.phone || parentUser.referralCode}` : txUser.referredBy;
+          }
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto"
+            >
+              <div className="relative w-full max-w-lg bg-white text-slate-900 rounded-3xl shadow-2xl overflow-hidden my-auto border border-slate-200">
+                
+                {/* Modal Header Actions (No Print) */}
+                <div className="no-print bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <Printer className="w-5 h-5 text-emerald-400" />
+                    <span className="font-bold text-sm tracking-wide">Official Deposit Receipt</span>
+                  </div>
+                  <button type="button"
+                    onClick={() => setSelectedReceiptTx(null)}
+                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Printable Receipt Container */}
+                <div id="printable-receipt" className="p-6 space-y-5 bg-white text-slate-900 relative">
+                  
+                  {/* Watermark / Header */}
+                  <div className="flex items-center justify-between border-b-2 border-emerald-500/30 pb-4">
+                    <div className="flex items-center gap-2.5">
+                      <EquinorStar className="w-9 h-9 text-[#7B2FFF]" />
+                      <div>
+                        <h2 className="text-xl font-black tracking-tight text-slate-900 uppercase">Equinor Energy</h2>
+                        <p className="text-[10px] text-slate-500 font-bold tracking-widest uppercase">Official Financial Receipt</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-black px-3 py-1 rounded-full border border-emerald-300 uppercase tracking-wide">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> APPROVED
+                      </span>
+                      <p className="text-[10px] font-mono text-slate-400 mt-1">Ref: {selectedReceiptTx.id.slice(0, 10).toUpperCase()}</p>
+                    </div>
+                  </div>
+
+                  {/* Main Amount & Date */}
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 text-center space-y-1">
+                    <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">Deposit Amount Approved</p>
+                    <p className="text-3xl font-black text-emerald-600 tracking-tight">{formatCurrency(selectedReceiptTx.amount)}</p>
+                    <p className="text-[11px] text-slate-400 font-mono">{new Date(selectedReceiptTx.date).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                  </div>
+
+                  {/* Depositor Info */}
+                  <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div>
+                      <span className="text-slate-400 text-[10px] uppercase font-bold block">User ID</span>
+                      <span className="font-bold text-slate-800 font-mono text-sm">{txUser?.referralCode || selectedReceiptTx.userId}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[10px] uppercase font-bold block">Phone Number</span>
+                      <span className="font-bold text-slate-800">{txUser?.phone || 'N/A'}</span>
+                    </div>
+                    {txUser?.name && (
+                      <div className="col-span-2 border-t border-slate-200 pt-2 mt-1">
+                        <span className="text-slate-400 text-[10px] uppercase font-bold block">Account Holder Name</span>
+                        <span className="font-bold text-slate-800">{txUser.name}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Team ABC Commission Generated Section */}
+                  <div className="bg-gradient-to-br from-purple-50 via-indigo-50 to-slate-50 p-4 rounded-2xl border-2 border-purple-200 space-y-3">
+                    <div className="flex items-center justify-between border-b border-purple-200/80 pb-2">
+                      <span className="font-extrabold text-purple-900 text-xs flex items-center gap-1.5">
+                        👥 Team ABC Commission Breakdown
+                      </span>
+                      <span className="bg-purple-600 text-white font-black text-[11px] px-2.5 py-0.5 rounded-full">
+                        Total 12% ({formatCurrency(totalABC)})
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                      <div className="bg-white p-2 rounded-xl border border-purple-100 shadow-sm">
+                        <div className="text-[10px] font-bold text-purple-700 uppercase">Level A (10%)</div>
+                        <div className="text-emerald-600 font-extrabold text-xs mt-0.5">{formatCurrency(commA)}</div>
+                        <div className="text-[9px] text-slate-500 font-mono mt-1 truncate" title={levelAInviter}>
+                          {levelAInviter !== 'N/A' ? `Inviter: ${levelAInviter}` : 'Direct Uplink'}
+                        </div>
+                      </div>
+                      <div className="bg-white p-2 rounded-xl border border-purple-100 shadow-sm">
+                        <div className="text-[10px] font-bold text-purple-700 uppercase">Level B (1%)</div>
+                        <div className="text-emerald-600 font-extrabold text-xs mt-0.5">{formatCurrency(commB)}</div>
+                        <div className="text-[9px] text-slate-500 mt-1">Indirect L2</div>
+                      </div>
+                      <div className="bg-white p-2 rounded-xl border border-purple-100 shadow-sm">
+                        <div className="text-[10px] font-bold text-purple-700 uppercase">Level C (1%)</div>
+                        <div className="text-emerald-600 font-extrabold text-xs mt-0.5">{formatCurrency(commC)}</div>
+                        <div className="text-[9px] text-slate-500 mt-1">Indirect L3</div>
+                      </div>
+                    </div>
+
+                    <div className="bg-purple-100/70 p-2.5 rounded-xl border border-purple-200/80 text-[11px] text-purple-950 font-medium leading-snug">
+                      🌟 <strong>Team Motivation:</strong> Keep inviting new friends to continuously grow your Team A, B, and C size to automatically unlock 10% + 1% + 1% team product purchase commissions on every order activation!
+                    </div>
+                  </div>
+
+                  {/* Bank Details if present */}
+                  {selectedReceiptTx.bankDetails && (
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-xs space-y-2">
+                      {selectedReceiptTx.bankDetails.systemBankDetails && (
+                        <div>
+                          <span className="text-slate-400 text-[9px] uppercase font-bold block">Receiving Bank</span>
+                          <span className="font-bold text-slate-800">{selectedReceiptTx.bankDetails.systemBankDetails.bankName} • {selectedReceiptTx.bankDetails.systemBankDetails.accountName} ({selectedReceiptTx.bankDetails.systemBankDetails.accountNumber})</span>
+                        </div>
+                      )}
+                      {selectedReceiptTx.bankDetails.reference && (
+                        <div className="pt-1 border-t border-slate-200">
+                          <span className="text-slate-400 text-[9px] uppercase font-bold block">Payment Ref / Tx ID</span>
+                          <span className="font-mono text-slate-800 font-bold">{selectedReceiptTx.bankDetails.reference}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Official Stamp Footer */}
+                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Equinor Financial Audit System</span>
+                    <span className="font-mono">Authenticated & Approved</span>
+                  </div>
+
+                </div>
+
+                {/* Modal Footer Controls (No Print) */}
+                <div className="no-print bg-slate-100 p-4 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
+                  <button type="button"
+                    onClick={() => window.print()}
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-sm shadow-md"
+                  >
+                    <Printer className="w-4 h-4" /> Print / Save PDF Receipt
+                  </button>
+                  <button type="button"
+                    onClick={() => shareTxToTelegram(selectedReceiptTx, users)}
+                    className="flex-1 bg-[#0088cc] hover:bg-[#0077b3] text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-sm shadow-md"
+                  >
+                    <TelegramIcon className="w-4 h-4" /> Share Receipt Card
+                  </button>
+                </div>
+
+              </div>
+            </motion.div>
+          );
+        })()}
       </AnimatePresence>
 
       <AnimatePresence>
@@ -8527,7 +10205,7 @@ function MainApp() {
               alt="Full screen preview" 
               className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" 
             />
-            <button 
+            <button type="button" 
               onClick={() => setViewImage(null)}
               className="absolute top-6 right-6 w-10 h-10 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white transition-colors"
             >
@@ -8604,7 +10282,7 @@ function TabItem({
   onClick?: () => void;
 }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className={`relative flex flex-col items-center gap-1 transition-colors ${active ? "text-[#7B61FF]" : "text-[#999999]"}`}
     >

@@ -2,10 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
     <title>Equinor</title>
     
-    <!-- PWA Settings -->
+    <!-- PWA & Mobile Settings -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0A0E2E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,8 +15,55 @@
     <meta name="apple-mobile-web-app-title" content="Equinor" />
     <link rel="apple-touch-icon" href="/equinor.svg" />
     <link rel="icon" href="/equinor-logo.png" />
+
+        <!-- Cache Buster -->
+    <script>
+      (function() {
+        var version = "v4_cache_clear";
+        if (localStorage.getItem("app_cache_version") !== version) {
+          var keepPrefix = "sb-";
+          var keysToKeep = [];
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i);
+            if (key && key.indexOf(keepPrefix) === 0) {
+              keysToKeep.push({ key: key, value: localStorage.getItem(key) });
+            }
+          }
+          localStorage.clear();
+          for (var j = 0; j < keysToKeep.length; j++) {
+            localStorage.setItem(keysToKeep[j].key, keysToKeep[j].value);
+          }
+          sessionStorage.clear();
+          localStorage.setItem("app_cache_version", version);
+          window.location.reload(true);
+        }
+      })();
+    </script>
+    <!-- Early inline polyfill for legacy mobile browsers before module load -->
+    <script>
+      if (typeof globalThis === 'undefined') {
+        window.globalThis = window;
+      }
+      if (!window.crypto) {
+        window.crypto = {};
+      }
+      if (!window.crypto.randomUUID) {
+        window.crypto.randomUUID = function() {
+          return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+          });
+        };
+      }
+    </script>
   </head>
-  <body>
+  <body class="bg-[#0A0E2E] antialiased text-white">
+    <noscript>
+      <div style="padding: 20px; text-align: center; color: white; background-color: #0A0E2E;">
+        <h2>JavaScript Required</h2>
+        <p>Please enable JavaScript in your mobile browser settings or open this link in Chrome/Safari to continue.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,37 +1,14 @@
 const fs = require('fs');
-const content = fs.readFileSync('src/store.tsx', 'utf8');
-const target = `      const quota = product.max_quota || product.maxQuota || 0;
-      const soldCount = product.sold_count || 0;
-      if (quota > 0) {
-        const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && inv.planName === planName && inv.status !== 'expired').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
-        if (userBoughtCount + (quantity || 1) > quota) {
-          alert(\`You have reached the maximum purchase limit of \${quota} for this product\`);
-          return;
-        }
-        if (soldCount >= quota) {
-          alert(\`This product is sold out\`);
-          return;
-        }
-      }`;
-const replacement = `      const userQuota = product.max_quota || product.maxQuota || 0;
-      const globalQuota = product.globalQuota || 0;
-      const soldCount = product.sold_count || 0;
-      if (userQuota > 0) {
-        const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && inv.planName === planName && inv.status !== 'expired').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
-        if (userBoughtCount + (quantity || 1) > userQuota) {
-          alert(\`You have reached the maximum purchase limit of \${userQuota} for this product\`);
-          return;
-        }
-      }
-      if (globalQuota > 0) {
-        if (soldCount + (quantity || 1) > globalQuota) {
-          alert(\`This product is sold out\`);
-          return;
-        }
-      }`;
-if (content.includes(target)) {
-  fs.writeFileSync('src/store.tsx', content.replace(target, replacement));
-  console.log('Patched src/store.tsx');
-} else {
-  console.log('Target not found in src/store.tsx');
-}
+let app = fs.readFileSync('src/App.tsx', 'utf8');
+
+// Replace VIP9 checks
+app = app.replace(/if \(userVipLevel.levelIndex < 9\) \{[\s\S]*?return;\s*\}/, '');
+app = app.replace(/if \(VIP_LEVELS\[currentUser\.vipLevelIndex \|\| 0\]\.levelIndex < 9\) \{[\s\S]*?return;\s*\}/, '');
+
+app = app.replace(/if \(plan\.name\.toLowerCase\(\) === 'vip team exclusive project'\) \{[\s\S]*?triggerVisualNotification\("alert", "Notice", "You must be at least VIP9 to purchase the VIP Team Exclusive Project\."\);[\s\S]*?return;\s*\}/g, '');
+
+// Replace 30 with 10 for aLevelSubordinates
+app = app.replace(/if \(aLevelSubordinates < 30\) \{[\s\S]*?triggerVisualNotification\("alert", "Notice", "You need at least 30 team members to purchase the VIP Team Exclusive Project\."\);[\s\S]*?return;\s*\}/g, 'if (aLevelSubordinates < 10) {\ntriggerVisualNotification("alert", "Notice", "You need at least 10 team members to purchase the VIP Team Exclusive Project.");\nreturn;\n}');
+
+fs.writeFileSync('src/App.tsx', app);
+console.log("Patched");

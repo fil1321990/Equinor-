@@ -74,4 +74,5 @@ export const VIP_MEMBER_EXCLUSIVE_TIERS: Record<string, { dailyIncome: number, t
   "SVIP9": { dailyIncome: 5150, totalRevenue: 2575000 },
   "SVIP10": { dailyIncome: 5850, totalRevenue: 2925000 },
   "Crown": { dailyIncome: 5850, totalRevenue: 2925000 },
+  "City Agent": { dailyIncome: 5850, totalRevenue: 2925000 },
 };

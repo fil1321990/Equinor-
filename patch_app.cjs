@@ -1,30 +1,10 @@
 const fs = require('fs');
-const content = fs.readFileSync('src/App.tsx', 'utf8');
-const target = `                    const isPromoLocked = promoDiff > 0;
-                    const planQuota = plan.max_quota || plan.maxQuota || 0;
-                    const userBoughtCountForPlan = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name && inv.status !== 'completed').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
-                    const isQuotaReached = planQuota > 0 && userBoughtCountForPlan >= planQuota;
-                    
-                    let buttonText = "Rush to buy";
-                    if (isPromoLocked) buttonText = "Locked";
-                    
-                    const isButtonDisabled = isPromoLocked;`;
-const replacement = `                    const isPromoLocked = promoDiff > 0;
-                    const planQuota = plan.max_quota || plan.maxQuota || 0;
-                    const globalQuota = plan.globalQuota || 0;
-                    const soldCount = plan.sold_count || 0;
-                    const userBoughtCountForPlan = investments.filter(inv => inv.userId === currentUser?.id && inv.planName === plan.name && inv.status !== 'completed').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
-                    const isQuotaReached = planQuota > 0 && userBoughtCountForPlan >= planQuota;
-                    const isSoldOut = globalQuota > 0 && soldCount >= globalQuota;
-                    
-                    let buttonText = "Rush to buy";
-                    if (isPromoLocked) buttonText = "Locked";
-                    else if (isSoldOut) buttonText = "Sold Out";
-                    
-                    const isButtonDisabled = isPromoLocked || isSoldOut || (isQuotaReached && (buttonText="Quota Reached", true));`;
-if (content.includes(target)) {
-  fs.writeFileSync('src/App.tsx', content.replace(target, replacement));
-  console.log('Patched src/App.tsx (buy button logic)');
-} else {
-  console.log('Target not found in src/App.tsx');
-}
+let code = fs.readFileSync('src/App.tsx', 'utf8');
+code = code.replace(
+  '{/* Tags overlay */}\n                              <div className="absolute top-0 right-0 bg-gradient-to-r from-[#F97316] to-[#F59E0B] text-white text-[10px] font-bold px-4 py-1.5 rounded-bl-[16px] z-20 shadow-md leading-none uppercase tracking-widest">HOT</div>',
+  `{/* Tags overlay */}
+                              <div className="absolute top-0 right-0 bg-gradient-to-r from-[#F97316] to-[#F59E0B] text-white text-[10px] font-bold px-4 py-1.5 rounded-bl-[16px] z-20 shadow-md leading-none uppercase tracking-widest">
+                                24H Returns: ₦{calculatedDailyReturn.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                              </div>`
+);
+fs.writeFileSync('src/App.tsx', code);
