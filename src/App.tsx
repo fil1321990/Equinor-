@@ -227,7 +227,7 @@ function shareTxToTelegram(tx: any, userList: any[] = []) {
     msg += `• Account No: ${accNum}\n`;
   }
 
-  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent("https://equinor-app-400647524355.europe-west1.run.app")}&text=${encodeURIComponent(msg)}`;
+  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(window.location.origin)}&text=${encodeURIComponent(msg)}`;
   window.open(telegramUrl, '_blank');
 }
 
@@ -838,7 +838,7 @@ function UserAccountHistoryCardSection({
               className="w-full bg-transparent text-slate-800 text-xs outline-none placeholder:text-slate-400"
             />
             {searchQuery && (
-              <button type="button"
+              <button
                 onClick={() => setSearchQuery("")}
                 className="text-slate-400 hover:text-slate-600 font-bold px-1"
                 title="Reset search"
@@ -851,7 +851,7 @@ function UserAccountHistoryCardSection({
           {searchQuery && (
             <div className="text-[11px] text-purple-700 bg-purple-50 p-2 rounded-lg border border-purple-100 flex justify-between items-center">
               <span>Viewing user: <strong>{targetUser.name || targetUser.phone || targetUser.referralCode}</strong></span>
-              <button type="button" onClick={() => setSearchQuery("")} className="underline text-[#7B2FFF] font-bold ml-2">Reset</button>
+              <button onClick={() => setSearchQuery("")} className="underline text-[#7B2FFF] font-bold ml-2">Reset</button>
             </div>
           )}
 
@@ -1327,20 +1327,9 @@ function MainApp() {
     const interval = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(interval);
   }, []);
-  const [activeModalState, setActiveModalState] = useState<any>(() => {
-    try {
-      const saved = sessionStorage.getItem('activeModal');
-      return saved ? saved : null;
-    } catch(e) { return null; }
-  });
-  const activeModal = activeModalState;
-  const setActiveModal = (v: any) => {
-    setActiveModalState(v);
-    try {
-      if (v) sessionStorage.setItem('activeModal', v);
-      else sessionStorage.removeItem('activeModal');
-    } catch(e) {}
-  };
+  const [activeModal, setActiveModal] = useState<null | "deposit" | "withdraw" | "acceptJoy" | "bankDetails" | "about" | "convidar" | "levelUp" | "setup" | "setupPhone" | "setupPassword" | "setupAlertThreshold" | "addProduct" | "editProduct" | "fundingDetails" | "commissionRecord" | "incomeRecord" | "redemptionCode" | "redemptionReward" | "purchaseSuccess" | "contact" | "equinorConfirm" | "buyProduct" | "sysAnnouncement" | "download" | "addDepositAccount" | "depositCheckout" | "successAnimated" | "visualNotification">(
+    null,
+  );
   
   type VisualNotificationType = 'purchase_success' | 'reward_unlocked' | 'you_won' | 'try_again' | 'insufficient_balance' | 'alert';
   const [showVisualNotification, setShowVisualNotification] = useState(false);
@@ -1478,17 +1467,7 @@ function MainApp() {
   const [showUserFilters, setShowUserFilters] = useState(false);
   const [txFilterStatus, setTxFilterStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [txFilterDate, setTxFilterDate] = useState<"all" | "today" | "week" | "month">("all");
-  const [depositAmountState, setDepositAmountState] = useState<string>(() => {
-    try { return sessionStorage.getItem('depositAmount') || ""; } catch(e) { return ""; }
-  });
-  const depositAmount = depositAmountState;
-  const setDepositAmount = (v: string) => {
-    setDepositAmountState(v);
-    try {
-      if (v) sessionStorage.setItem('depositAmount', v);
-      else sessionStorage.removeItem('depositAmount');
-    } catch(e) {}
-  };
+  const [depositAmount, setDepositAmount] = useState("");
   const [depositMethod, setDepositMethod] = useState<"ngn" | "usdt">("ngn");
   const [depositReference, setDepositReference] = useState("");
   const [equinorInputAmount, setEquinorInputAmount] = useState("");
@@ -1571,35 +1550,15 @@ function MainApp() {
   const [newDepositAccountBank, setNewDepositAccountBank] = useState("Opay");
   const [newDepositAccountName, setNewDepositAccountName] = useState("");
   const [newDepositAccountNumber, setNewDepositAccountNumber] = useState("");
-  const [depositCheckoutTimerState, setDepositCheckoutTimerState] = useState<number>(() => {
-    try { 
-      const saved = sessionStorage.getItem('depositCheckoutTimer');
-      return saved ? parseInt(saved) : 1800;
-    } catch(e) { return 1800; }
-  });
-  const depositCheckoutTimer = depositCheckoutTimerState;
-  const setDepositCheckoutTimer = (v: any) => {
-    setDepositCheckoutTimerState(prev => {
-      const newVal = typeof v === 'function' ? v(prev) : v;
-      try { sessionStorage.setItem('depositCheckoutTimer', newVal.toString()); } catch(e) {}
-      return newVal;
-    });
-  };
+  const [depositCheckoutTimer, setDepositCheckoutTimer] = useState(1800);
+  useEffect(() => {
+    if (depositCheckoutTimer > 0 && activeModal === "depositCheckout") {
+      const timer = setTimeout(() => setDepositCheckoutTimer(t => t - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [depositCheckoutTimer, activeModal]);
   const [depositCheckoutAccountIndex, setDepositCheckoutAccountIndex] = useState(0);
-  const [depositCheckoutStepState, setDepositCheckoutStepState] = useState<1|2|3>(() => {
-    try { 
-      const saved = sessionStorage.getItem('depositCheckoutStep');
-      return saved ? parseInt(saved) as 1|2|3 : 1;
-    } catch(e) { return 1; }
-  });
-  const depositCheckoutStep = depositCheckoutStepState;
-  const setDepositCheckoutStep = (v: any) => {
-    setDepositCheckoutStepState(prev => {
-      const newVal = typeof v === 'function' ? v(prev) : v;
-      try { sessionStorage.setItem('depositCheckoutStep', newVal.toString()); } catch(e) {}
-      return newVal;
-    });
-  };
+  const [depositCheckoutStep, setDepositCheckoutStep] = useState<1|2|3>(1);
   const [isLoadingProductTypes, setIsLoadingProductTypes] = useState(false);
   const [isProcessingProduct, setIsProcessingProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
@@ -1652,7 +1611,7 @@ function MainApp() {
     const params = new URLSearchParams(window.location.search);
     return { phone: '', code: '', password: '', confirmParams: '', invitationCode: params.get('ref') || '', agreed: false };
   });
-  const referralLink = `https://equinor-app-400647524355.europe-west1.run.app/register?ref=${currentUser?.referralCode}`;
+  const referralLink = `${window.location.origin}/register?ref=${currentUser?.referralCode}`;
 
   // Removed auto-login effect to allow logout
   // useEffect(() => {
@@ -2035,7 +1994,7 @@ function MainApp() {
         
         triggerVisualNotification("purchase_success", "🎉 CONGRATULATIONS!", "Congratulations on investing in your future with EQ Global! 🌟 Your smart decision today powers your steady daily passive earnings. Keep building your investment portfolio to unlock higher VIP tiers and maximize your financial returns! 🚀", totalAmount, orderCategory);
       } else {
-        triggerVisualNotification("alert", "Error", "Failed to purchase product: " + (res?.message || "Unknown"));
+        triggerVisualNotification("alert", "Error", "Failed to purchase product: " + (res?.error || "Unknown"));
       }
     } finally {
       setIsProcessing(false);
@@ -2102,7 +2061,7 @@ function MainApp() {
             <div className="absolute top-[-20%] left-[-10%] w-[140%] h-[60%] bg-gradient-to-b from-[#6B2EFF]/20 to-transparent rounded-[100%] blur-2xl pointer-events-none" />
             
             <div className="flex items-center justify-between px-4 z-10">
-              <button type="button" className="p-2" onClick={() => setForcePasswordChangeUser(null)}>
+              <button className="p-2" onClick={() => setForcePasswordChangeUser(null)}>
                 <ChevronLeft className="w-6 h-6 text-white" />
               </button>
               <span className="text-white font-medium">Update Password</span>
@@ -2123,7 +2082,7 @@ function MainApp() {
                   onChange={e => setNewForcedPassword(e.target.value)}
                   className="w-full bg-[#1a1e4e]/30 border border-white/10 rounded-2xl px-4 py-4 text-white placeholder-white/30 focus:outline-none focus:border-[#6B2EFF]"
                 />
-                <button type="button" 
+                <button 
                   onClick={handleForcePasswordChange}
                   className="w-full bg-[#6B2EFF] text-white py-4 rounded-full font-bold text-lg mt-8 active:scale-95 transition-transform"
                 >
@@ -2156,7 +2115,7 @@ function MainApp() {
                 onChange={e => setLoginPassword(e.target.value)}
                 className="w-full bg-[#1a1e4e]/30 border border-white/10 rounded-2xl px-4 py-4 text-white placeholder-white/30 focus:outline-none focus:border-[#6B2EFF]"
               />
-              <button type="button" 
+              <button 
                 onClick={() => {
                   if (!loginIdentifier || !loginPassword) return alert("Notice: Enter credentials");
                   handleLoginSubmit();
@@ -2167,7 +2126,7 @@ function MainApp() {
                 {isLoggingIn ? <Loader2 className="w-6 h-6 animate-spin" /> : "Log in as Admin"}
               </button>
             </div>
-            <button type="button"
+            <button
                onClick={() => {
                  window.location.hash = '';
                  setAuthRoute('login');
@@ -2186,7 +2145,7 @@ function MainApp() {
         <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
           <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col p-6 max-w-md mx-auto">
             <div className="flex bg-[#1a1e4e]/50 rounded-full p-1 mb-8">
-              <button type="button" 
+              <button 
                 onClick={() => {
                   window.location.hash = '#/login';
                   setIsRegistering(false);
@@ -2195,7 +2154,7 @@ function MainApp() {
               >
                 Log In
               </button>
-              <button type="button" className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full w-1/2 shadow-lg">
+              <button className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full w-1/2 shadow-lg">
                 Registration
               </button>
             </div>
@@ -2252,7 +2211,7 @@ function MainApp() {
                 <span className="text-[#6B2EFF] text-sm" onClick={(e) => { e.stopPropagation(); setActiveModal('privacy'); }}>【Privacy agreement】</span>
               </div>
 
-              <button type="button" 
+              <button 
                 onClick={async () => {
                   if (!registerForm.agreed) {
                     triggerVisualNotification("alert", "Notice", "Please read and agree to the Privacy agreement.");
@@ -2289,7 +2248,7 @@ function MainApp() {
             {activeModal === "privacy" && (
               <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4 rounded-[2.5rem]">
                 <div className="bg-[#141a3a] border border-white/10 p-6 rounded-[2rem] w-full max-w-sm relative shadow-2xl max-h-[90vh] flex flex-col">
-                  <button type="button"
+                  <button
                     onClick={(e) => { e.stopPropagation(); setActiveModal(null); }}
                     className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
                   >
@@ -2308,7 +2267,7 @@ function MainApp() {
                     <p>We are committed to ensuring that your information is secure. In order to prevent unauthorized access or disclosure, we have put in place suitable physical, electronic and managerial procedures to safeguard and secure the information we collect online.</p>
                   </div>
                   <div className="mt-6 border-t border-white/10 pt-4">
-                    <button type="button"
+                    <button
                       onClick={(e) => {
                         e.stopPropagation();
                         setRegisterForm(prev => ({...prev, agreed: true}));
@@ -2331,10 +2290,10 @@ function MainApp() {
       <div className="h-[100dvh] md:min-h-screen bg-[#0A0E2E] flex justify-center items-center md:py-4 relative font-sans overflow-hidden">
         <div className="w-full h-full min-h-[100dvh] bg-[#0A0E2E] relative border-0 flex flex-col p-6 max-w-md mx-auto">
           <div className="flex bg-[#1a1e4e]/50 rounded-full p-1 mb-8">
-            <button type="button" className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full shadow-lg">
+            <button className="flex-1 bg-[#6B2EFF] text-white py-3 font-semibold rounded-full shadow-lg">
               Log In
             </button>
-            <button type="button" 
+            <button 
               onClick={() => {
                 window.location.hash = '#/registration';
                 setIsRegistering(true);
@@ -2366,7 +2325,7 @@ function MainApp() {
               />
             </div>
 
-            <button type="button" 
+            <button 
               onClick={() => {
                 if (!loginIdentifier || !loginPassword) {
                   alert("Notice: Please fill in phone number and password.");
@@ -2380,7 +2339,7 @@ function MainApp() {
               {isLoggingIn ? <Loader2 className="w-6 h-6 animate-spin" /> : "Log in"}
             </button>
             <div className="mt-4 text-center">
-              <button type="button" className="text-white/50 text-sm hover:text-white">
+              <button className="text-white/50 text-sm hover:text-white">
                 Forgot your password?
               </button>
             </div>
@@ -2412,7 +2371,7 @@ function MainApp() {
           <div className="absolute inset-0 z-50 bg-[#0a0a1a] flex flex-col font-sans text-white overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between py-3.5 px-4 bg-[#0a0a1a] sticky top-0 z-20 w-full flex-shrink-0">
-              <button type="button" 
+              <button 
                 onClick={() => setActiveTab("home")}
                 className="text-[22px] text-white w-8 text-left bg-transparent border-none cursor-pointer"
               >
@@ -2469,7 +2428,7 @@ function MainApp() {
                   })}
                 </div>
 
-                <button type="button" 
+                <button 
                   onClick={handleCheckIn}
                   disabled={isCheckedInToday}
                   className="w-full bg-[#d9cfff] border-none rounded-[30px] py-[14px] text-[16px] font-semibold text-[#6b5bff] cursor-pointer active:scale-95 transition-transform disabled:opacity-60 disabled:cursor-not-allowed"
@@ -2581,7 +2540,7 @@ function MainApp() {
           <div className="absolute inset-0 z-50 bg-[#0D1333] flex flex-col font-sans text-white overflow-hidden w-full h-full pb-safe">
             {/* Header Navbar */}
             <div className="flex items-center h-[56px] px-4 w-full flex-shrink-0 relative bg-[#1A237E] z-20">
-              <button type="button" className="flex items-center justify-center cursor-pointer absolute left-4 active:scale-95" onClick={() => setActiveTab("home")}>
+              <button className="flex items-center justify-center cursor-pointer absolute left-4 active:scale-95" onClick={() => setActiveTab("home")}>
                 <ChevronLeft className="w-6 h-6 text-white" />
               </button>
               <div className="flex-1 text-center font-semibold text-[18px]">VIP</div>
@@ -2625,7 +2584,7 @@ function MainApp() {
               <div className="w-full bg-gradient-to-br from-[#FFD54F] to-[#FFB300] rounded-[16px] p-3 shadow-xl relative overflow-hidden mb-4">
                 
                 <div className="flex items-center gap-3 mb-3 relative z-10">
-                  <button type="button" 
+                  <button 
                     onClick={() => document.getElementById('avatar-upload')?.click()}
                     className="w-10 h-10 rounded-full border-2 border-white/50 bg-black/10 flex shrink-0 items-center justify-center shadow-sm overflow-hidden relative cursor-pointer"
                   >
@@ -2647,33 +2606,33 @@ function MainApp() {
                 </div>
 
                 {viewVipIndex < actualVipIndex ? (
-                  <button type="button" 
+                  <button 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Level Unlocked</span>
                   </button>
                 ) : viewVipIndex > actualVipIndex ? (
-                  <button type="button" 
+                  <button 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121]/50 rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Reach {currentVipLevel.name} first</span>
                   </button>
                 ) : nextVipLevel ? (
                   canUpgrade ? (
-                    <button type="button" 
+                    <button 
                       onClick={handleUpgradeVip}
                       className="w-full min-h-[36px] py-1 bg-gradient-to-r from-[#7B1FA2] to-[#9C27B0] text-white rounded-[12px] font-semibold flex items-center justify-center px-4 active:scale-95 transition-transform shadow-[0_4px_10px_rgba(156,39,176,0.3)] relative z-10">
                       <span className="text-[14px]">Upgrade to {nextVipLevel.name}</span>
                     </button>
                   ) : (
-                    <button type="button" 
+                    <button 
                       disabled
                       className="w-full min-h-[36px] py-1.5 h-auto bg-gradient-to-r from-[#7B1FA2] to-[#9C27B0] text-white/90 rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 opacity-70 cursor-not-allowed">
                       <span className="text-[14px] leading-tight text-center">Update with {nextVipLevel.requiredTotal} active friends to become {nextVipLevel.name} ({currentReferrals}/{nextVipLevel.requiredTotal})</span>
                     </button>
                   )
                 ) : (
-                  <button type="button" 
+                  <button 
                     disabled
                     className="w-full min-h-[36px] py-1 bg-black/10 text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 relative z-10 transition-colors">
                     <span className="text-[14px]">Max Level Reached</span>
@@ -2705,7 +2664,7 @@ function MainApp() {
                   )}
                   
                   {nextVipLevel && (
-                    <button type="button"
+                    <button
                       onClick={handleUpgradeVip}
                       disabled={!canUpgrade}
                       className="w-full mt-2 h-[36px] bg-gradient-to-r from-[#FFB300] to-[#FFD54F] text-[#212121] rounded-[12px] font-semibold flex items-center justify-center px-4 active:scale-95 transition-transform shadow-[0_4px_10px_rgba(255,179,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2759,7 +2718,7 @@ function MainApp() {
           {activeTab === "home" && (
             <>
               {/* Floating Prize Draw */}
-              <button type="button" 
+              <button 
                 onClick={() => {
                   playNotificationSound('chime');
                   setActiveModal("prizeDraw");
@@ -2783,7 +2742,7 @@ function MainApp() {
               {/* Top Bar */}
               <div className="flex items-center justify-between px-4 h-[48px] sticky top-0 z-20 bg-[#0A0E2E]/80 backdrop-blur-xl shrink-0">
                 {/* Logo left / Avatar */}
-                <button type="button" 
+                <button 
                   onClick={() => document.getElementById('avatar-upload')?.click()}
                   className="w-8 h-8 rounded-full bg-white flex shrink-0 items-center justify-center shadow-sm overflow-hidden relative p-0 cursor-pointer group"
                 >
@@ -2843,7 +2802,7 @@ function MainApp() {
                 {/* Slideshow Carousel */}
                 {currentUser?.role === "admin" && (
                   <div className="px-4 mb-4">
-                    <button type="button"
+                    <button
                       onClick={() => setIsChatOpen(true)}
                       className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold py-3 rounded-xl shadow-lg border border-white/10 hover:from-blue-600 hover:to-indigo-700 active:scale-95 transition-all text-sm tracking-wide relative flex items-center justify-center gap-2"
                     >
@@ -2905,7 +2864,7 @@ function MainApp() {
                         {carouselImages.map((img, idx) => (
                           <div key={idx} className="relative w-24 h-16 shrink-0 rounded-lg overflow-hidden border border-white/20 shadow-md">
                             <img src={img} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                            <button type="button"
+                            <button
                                onClick={(e) => {
                                  e.stopPropagation();
                                  removeCarouselImage(idx);
@@ -2966,25 +2925,25 @@ function MainApp() {
 
                 {/* Quick Action Grid */}
                 <div className="flex flex-wrap justify-between gap-y-3 px-4 w-full">
-                  <button type="button" onClick={() => setActiveTab("vip")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button onClick={() => setActiveTab("vip")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><Crown size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">VIP</span>
                   </button>
-                  <button type="button" onClick={() => setActiveTab("task")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button onClick={() => setActiveTab("task")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><Layers size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">Task</span>
                   </button>
-                  <button type="button" onClick={() => setActiveTab("checkin")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button onClick={() => setActiveTab("checkin")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[31%] flex-grow max-w-[32%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="mb-1"><UserCheck size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} /></div>
                     <span className="text-[#1E1F24] text-[12px] font-medium leading-[1.2]">Check in</span>
                   </button>
-                  <button type="button" onClick={() => { setActiveTab("mine"); setActiveModal("deposit"); }} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button onClick={() => setActiveModal("deposit")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="flex items-center gap-2">
                        <ArrowRightCircle size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} />
                        <span className="text-[#1E1F24] text-[13px] font-medium leading-[1.2]">Recharge</span>
                     </div>
                   </button>
-                  <button type="button" onClick={() => { setActiveTab("mine"); setActiveModal("withdraw"); }} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
+                  <button onClick={() => setActiveModal("withdraw")} className="bg-[#F3F0FF] rounded-[20px] h-[72px] basis-[48%] flex-grow max-w-[49%] flex flex-col items-center justify-center active:opacity-80 transition-opacity">
                     <div className="flex items-center gap-2">
                        <CreditCard size={24} className="text-[#7B61FF]" style={{ strokeWidth: 1.5 }} />
                        <span className="text-[#1E1F24] text-[13px] font-medium leading-[1.2]">Withdrawal</span>
@@ -3164,7 +3123,7 @@ function MainApp() {
                     <>
                       {/* 1. Header */}
                 <div className="flex items-center justify-center relative py-2">
-                  <button type="button" onClick={() => setActiveTab("home")} className="absolute left-0 p-2 text-white/80 hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab("home")} className="absolute left-0 p-2 text-white/80 hover:text-white transition-colors">
                     <ChevronLeft className="w-6 h-6 text-white" />
                   </button>
                   <span className="text-white font-bold text-[18px]">My team</span>
@@ -3420,7 +3379,7 @@ function MainApp() {
                     const isActive = productTab === tab;
                     const labels = ["General", "VIP", "Special"];
                     return (
-                      <button type="button"
+                      <button
                         key={tab}
                         onClick={() => setProductTab(tab as any)}
                         className={`text-[14px] font-bold py-2 relative w-1/3 text-center transition-colors rounded-full z-10 ${
@@ -4077,7 +4036,7 @@ function MainApp() {
                   </div>
 
                   {activeInvestments.length > 0 && (
-                    <button type="button" 
+                    <button 
                       disabled={isProcessing}
                       onClick={async () => {
                         setIsProcessing(true);
@@ -4106,7 +4065,7 @@ function MainApp() {
                         const isActive = orderTab === tab;
                         const labels = ["General", "VIP", "Special", "Expired"];
                         return (
-                          <button type="button"
+                          <button
                             key={tab}
                             onClick={() => setOrderTab(tab as any)}
                             className={`text-[14px] font-bold py-2 relative w-1/4 text-center transition-colors rounded-full z-10 ${
@@ -4167,7 +4126,7 @@ function MainApp() {
 
                         const readingElapsedMs = Math.min(currentElapsedMs, maxElapsedCycleMs);
                         const dailyIncome = getDailyIncome(inv, currentUser, users, investments);
-                        let cycleDays = inv.total_duration_days || Math.round((invEnd.getTime() - invStart.getTime()) / (1000 * 3600 * 24));
+                        let cycleDays = inv.total_duration_days || inv.days || Math.round((invEnd.getTime() - invStart.getTime()) / (1000 * 3600 * 24));
                         let totalIncome = dailyIncome * cycleDays;
                         if (inv.planName && inv.planName.toLowerCase() === "vip member exclusive project") {
                           let effVipIdx = currentUser ? Math.max(currentUser.vipLevelIndex || 0, 1) : 1;
@@ -4220,7 +4179,7 @@ function MainApp() {
       T+{tPlusDays}
     </div>
     <div className="flex justify-end">
-      {!canCollect && !isExpired ? (
+      {!isExpired ? (
         <div className="flex items-center gap-1 text-[8px] font-bold text-[#1A1A1A]">
           {expYears > 0 && <span>{expYears}Y</span>}
           {Math.floor(expDays/30) > 0 && <span>{Math.floor(expDays/30)}M</span>}
@@ -4274,7 +4233,11 @@ function MainApp() {
             {secondsLeft.toString().padStart(2, '0')}
           </div>
         </>
-      ) : null}
+      ) : (
+        <div className="bg-black text-white rounded-[8px] px-4 h-[32px] flex items-center justify-center font-black text-[13px] shadow-sm tracking-wider">
+          Ready
+        </div>
+      )}
     </div>
   </div>
 
@@ -4327,7 +4290,7 @@ function MainApp() {
                               </div>
                               
                               {canCollect ? (
-                                <button type="button"
+                                <button
                                   disabled={stagedCollections.includes(inv.id)}
                                   onClick={() => {
                                      setActiveModal("acceptJoy");
@@ -4372,7 +4335,7 @@ function MainApp() {
                       Your recent deposit was rejected. Please submit your payment proof to the manager via CS chat or Telegram for approval, then request a new deposit.
                     </span>
                   </div>
-                  <button type="button" onClick={() => {
+                  <button onClick={() => {
                     setShowRejectedBanner(false);
                     if (currentRejectedTxId) {
                       setDismissedRejectedTxId(currentRejectedTxId);
@@ -4386,7 +4349,7 @@ function MainApp() {
               {/* Profile Header */}
               <div className="flex justify-between items-center px-4 mb-5 mt-5">
                 <div className="flex items-center gap-3">
-                  <button type="button" 
+                  <button 
                     className="w-10 h-10 shrink-0 rounded-full border-[2px] border-[#7B2FFF]/50 flex items-center justify-center overflow-hidden bg-white shadow-[0_4px_15px_rgba(123,47,255,0.3)] relative group p-0 transition-transform active:scale-95"
                     onClick={() => document.getElementById('avatar-upload')?.click()}
                   >
@@ -4424,7 +4387,7 @@ function MainApp() {
                     </div>
                   </div>
                 </div>
-                <button type="button"
+                <button
                   onClick={() => setActiveModal("convidar")}
                   className="bg-[#EC4899] px-1.5 py-0.5 rounded-full flex items-center gap-0.5 text-[9px] font-bold h-[20px]"
                 >
@@ -4452,13 +4415,13 @@ function MainApp() {
 
                     {/* Middle Right: Buttons */}
                     <div className="absolute right-6 top-1/2 -translate-y-1/2 flex gap-2 z-10">
-                      <button type="button"
+                      <button
                         onClick={() => setActiveModal("deposit")}
                         className="w-[55px] bg-[#1A1A1A] text-[#FFFFFF] h-[26px] rounded-[13px] text-[8.5px] font-semibold flex items-center justify-center active:scale-95 transition-transform border-none shadow-[0_2px_8px_rgba(0,0,0,0.15)]"
                       >
                         Recharge
                       </button>
-                      <button type="button"
+                      <button
                         onClick={() => setActiveModal("withdraw")}
                         className="w-[55px] bg-[#1A1A1A] text-[#FFFFFF] h-[26px] rounded-[13px] text-[8.5px] font-semibold flex items-center justify-center active:scale-95 transition-transform border-none shadow-[0_2px_8px_rgba(0,0,0,0.15)]"
                       >
@@ -4501,7 +4464,7 @@ function MainApp() {
                       <div className="text-[16px] font-black bg-gradient-to-r from-[#FDD835] via-[#FF4FA3] to-[#4AD2FF] text-transparent bg-clip-text leading-tight w-full tracking-wide drop-shadow-[0_0_8px_rgba(255,79,163,0.3)]">
                         RESCUE PRESENTS
                       </div>
-                      <button type="button"
+                      <button
                         className="bg-gradient-to-r from-[#FF4FA3] to-[#D53F8C] text-white px-3 h-[28px] rounded-[14px] text-[7.5px] sm:text-[8px] font-bold uppercase tracking-wider flex items-center justify-center active:scale-95 transition-transform w-fit shadow-[0_2px_10px_rgba(255,79,163,0.4)] border-[0.5px] border-white/20 text-center leading-[1.2]"
                         onClick={(e) => { e.stopPropagation(); setActiveModal("redemptionCode"); }}
                       >
@@ -4569,7 +4532,7 @@ function MainApp() {
               
               <div className="mx-4 mb-5 flex p-1 bg-white/10 backdrop-blur-md rounded-xl">
                 {(["general", "top", "transactions", "stats", "users"] as const).map(tab => (
-                  <button type="button"
+                  <button
                     key={tab}
                     onClick={() => setAdminSubTab(tab)}
                     className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${adminSubTab === tab ? "bg-white text-[#7B2FFF] shadow-md" : "text-white/70 hover:text-white hover:bg-white/5"}`}
@@ -4582,7 +4545,7 @@ function MainApp() {
               {adminSubTab === "general" && (
                 <>
                   <div className="mx-4 mb-4 flex flex-col gap-3">
-                <button type="button"
+                <button
                   onClick={() => setIsChatOpen(true)}
                   className="w-full bg-[#334155] text-white font-bold py-3 rounded-xl shadow-lg border border-white/10 hover:bg-[#475569] active:scale-95 transition-all text-sm tracking-wide relative flex items-center justify-center gap-2"
                 >
@@ -4629,7 +4592,7 @@ function MainApp() {
                       value={localAnnouncement}
                       onChange={(e) => setLocalAnnouncement(e.target.value)}
                     />
-                    <button type="button" 
+                    <button 
                       onClick={() => { setAnnouncement(localAnnouncement || null); triggerVisualNotification("alert", "Notice", 'Announcement saved'); }}
                       className="bg-[#7B2FFF] text-white px-4 py-3 rounded-lg text-sm font-bold active:scale-95 transition-transform w-full mt-2"
                     >
@@ -4637,7 +4600,7 @@ function MainApp() {
                     </button>
                   </div>
                 </div>
-                <button type="button"
+                <button
                   onClick={() => {
                     setNewProductName("");
                     setNewProductTitle("EQUINOR");
@@ -4680,7 +4643,7 @@ function MainApp() {
                 <div className="bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 overflow-hidden shrink-0 mt-2">
                   <div className="p-4 border-b border-white/10 flex justify-between items-center text-sm">
                     <h3 className="text-white font-bold uppercase tracking-wider">Deposit Accounts (NGN)</h3>
-                    <button type="button" 
+                    <button 
                       onClick={() => setActiveModal("addDepositAccount")}
                       className="bg-[#7B2FF7] text-white px-3 py-1 rounded text-xs font-bold active:scale-95 transition-transform"
                     >
@@ -4699,7 +4662,7 @@ function MainApp() {
                               <div className="text-white/80 text-xs mt-0.5">{account.accountName}</div>
                               <div className="text-[#00D4FF] text-xs font-mono font-bold mt-1">{account.accountNumber}</div>
                             </div>
-                            <button type="button"
+                            <button
                               onClick={() => {
                                 if (window.confirm("Delete this deposit account?")) {
                                   deleteSystemDepositAccount(account.id);
@@ -4751,7 +4714,7 @@ function MainApp() {
                           <div className="text-[10px] text-red-400 mt-1">Closes: {new Date(p.promoClosingDate).toLocaleString()}</div>
                         )}
                         <div className="flex gap-2 mt-1">
-                          <button type="button"
+                          <button
                             onClick={() => {
                               setEditingProduct(p);
                               setNewProductName(p.name);
@@ -4804,7 +4767,7 @@ function MainApp() {
                           >
                             Edit
                           </button>
-                          <button type="button"
+                          <button
                             onClick={() => {
                               deleteProduct(p.id);
                             }}
@@ -4845,7 +4808,7 @@ function MainApp() {
                   <div className="flex flex-col gap-2 mt-2">
                     <div className="flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/10">
                       <span className="text-white text-sm font-bold">Show WhatsApp CS Icon</span>
-                      <button type="button"
+                      <button
                         onClick={() => updateShowCSIcon(!showCSIcon)}
                         className={`w-10 h-6 rounded-full p-1 transition-colors ${showCSIcon ? 'bg-[#7B2FFF]' : 'bg-white/20'}`}
                       >
@@ -4854,7 +4817,7 @@ function MainApp() {
                     </div>
                     <div className="flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/10">
                       <span className="text-white text-sm font-bold">Show In-App Chat Icon</span>
-                      <button type="button"
+                      <button
                         onClick={() => updateShowInAppCS(!showInAppCS)}
                         className={`w-10 h-6 rounded-full p-1 transition-colors ${showInAppCS ? 'bg-[#7B2FFF]' : 'bg-white/20'}`}
                       >
@@ -4878,7 +4841,7 @@ function MainApp() {
                       value={userSearchQuery}
                       className="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white text-sm focus:outline-none focus:border-[#7B2FFF]"
                     />
-                    <button type="button" 
+                    <button 
                       onClick={() => setShowUserFilters(!showUserFilters)}
                       className={`px-3 py-2 rounded-xl border flex items-center justify-center transition-colors ${showUserFilters ? 'bg-[#7B2FFF] border-[#7B2FFF] text-white' : 'bg-white/5 border-white/20 text-white/70'}`}
                     >
@@ -4964,12 +4927,12 @@ function MainApp() {
 
                     // Date Filters
                     if (userFilterRegisteredAfter) {
-                      const uDate = new Date(u.createdAt || 0);
+                      const uDate = new Date(u.registeredAt || 0);
                       const filterDate = new Date(userFilterRegisteredAfter);
                       if (uDate < filterDate) return false;
                     }
                     if (userFilterRegisteredBefore) {
-                      const uDate = new Date(u.createdAt || 0);
+                      const uDate = new Date(u.registeredAt || 0);
                       const filterDate = new Date(userFilterRegisteredBefore);
                       // Set to end of day
                       filterDate.setHours(23, 59, 59, 999);
@@ -4987,7 +4950,7 @@ function MainApp() {
                             <span className="text-[10px] bg-[#7B2FF7]/20 text-[#D8B4FE] px-2 py-0.5 rounded font-bold">Balance: {formatCurrency(u.balance || 0)}</span>
                             <span className="text-[10px] bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded font-bold">Deposits: {formatCurrency(transactions.filter(t => t.userId === u.id && t.type === 'deposit' && t.status === 'approved').reduce((sum, tx) => sum + tx.amount, 0))}</span>
                             <span className="text-[10px] bg-pink-500/20 text-pink-300 px-2 py-0.5 rounded font-bold">Withdrawn: {formatCurrency(transactions.filter(t => t.userId === u.id && t.type === 'withdrawal' && t.status === 'approved').reduce((sum, tx) => sum + tx.amount, 0))}</span>
-                            <span className="text-[10px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded font-bold">Team: {(() => { const t = getTeamLevels(u, users); return t.levelA.length + t.levelB.length + t.levelC.length; })()}</span>
+                            <span className="text-[10px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded font-bold">Referrals: {getTeamLevels(u, users).levelA.length}</span>
                             <span className="text-[10px] bg-yellow-500/20 text-yellow-400 px-2 py-0.5 rounded font-bold">Products: {investments.filter(x => x.userId === u.id && x.status === 'active').length}</span>
                             <span className="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded font-bold">Expired: {investments.filter(x => x.userId === u.id && x.status === 'completed').length}</span>
                             <span className="text-[10px] bg-white/10 text-white px-2 py-0.5 rounded font-bold">VIP {u.vipLevelIndex || 0}</span>
@@ -4998,7 +4961,7 @@ function MainApp() {
                         </div>
                       </div>
                       <div className="flex gap-2 mt-1">
-                        <button type="button"
+                        <button
                           onClick={async () => {
                             const newPass = window.prompt(`Enter new password for ${u.name || u.phone} (leave empty to clear):`);
                             if (newPass !== null) {
@@ -5010,7 +4973,7 @@ function MainApp() {
                         >
                           Reset Pass
                         </button>
-                        <button type="button"
+                        <button
                           onClick={() => {
                             const deltaStr = window.prompt(`Enter amount to add (positive) or subtract (negative) for ${u.name || u.phone}:`);
                             if (deltaStr !== null) {
@@ -5027,7 +4990,7 @@ function MainApp() {
                         >
                           Adjust Bal
                         </button>
-                        <button type="button"
+                        <button
                           onClick={() => {
                                 if (u.disabled) {
                                    enableUser(u.id);
@@ -5043,7 +5006,7 @@ function MainApp() {
                         </button>
                       </div>
                       <div className="flex gap-2 mt-1">
-                        <button type="button"
+                        <button
                           onClick={() => {
                                 if (u.withdrawalRestricted) {
                                    restrictUserWithdrawals(u.id, false);
@@ -5055,7 +5018,7 @@ function MainApp() {
                         >
                           {u.withdrawalRestricted ? 'Allow Wthd' : 'Restrict Wthd'}
                         </button>
-                        <button type="button"
+                        <button
                           onClick={() => {
                             const vipStr = window.prompt(`Enter VIP level index (0-${VIP_LEVELS.length - 1}) for ${u.name || u.phone}:`, (u.vipLevelIndex || 0).toString());
                             if (vipStr !== null) {
@@ -5176,7 +5139,7 @@ function MainApp() {
                       <span className="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">New Code Created</span>
                       <div className="flex items-center gap-3 bg-black/40 px-4 py-2 rounded-lg border border-white/10 w-full justify-between">
                         <code className="text-[#00D4FF] font-bold text-2xl tracking-widest">{adminGeneratedCode}</code>
-                        <button type="button"
+                        <button
                           onClick={() => {
                             navigator.clipboard.writeText(adminGeneratedCode);
                             triggerVisualNotification("alert", "Notice", "Code copied to clipboard!");
@@ -5206,7 +5169,7 @@ function MainApp() {
                             <div className="flex justify-between items-center">
                               <div className="flex items-center gap-2">
                                 <code className="text-[#00D4FF] font-bold text-lg tracking-widest bg-black/40 px-2.5 py-1 rounded-lg border border-white/10 font-mono">{c.code}</code>
-                                <button type="button"
+                                <button
                                   onClick={() => {
                                     navigator.clipboard.writeText(c.code);
                                     triggerVisualNotification("alert", "Notice", `Code ${c.code} copied!`);
@@ -5229,7 +5192,7 @@ function MainApp() {
                             </div>
 
                             <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
-                              <button type="button"
+                              <button
                                 onClick={async () => {
                                   await editProduct(c.id, { roi: Date.now(), tPlusDays: 1440 });
                                   triggerVisualNotification("alert", "Notice", `Extended ${c.code} validity by 24h!`);
@@ -5238,7 +5201,7 @@ function MainApp() {
                               >
                                 ⏳ +24h
                               </button>
-                              <button type="button"
+                              <button
                                 onClick={async () => {
                                   await editProduct(c.id, { roi: Date.now(), tPlusDays: 0 });
                                   triggerVisualNotification("alert", "Notice", `${c.code} set to Never Expire!`);
@@ -5247,7 +5210,7 @@ function MainApp() {
                               >
                                 ♾️ Never Expire
                               </button>
-                              <button type="button"
+                              <button
                                 onClick={async () => {
                                   await editProduct(c.id, { maxQuota: c.maxClaims + 5 });
                                   triggerVisualNotification("alert", "Notice", `Increased ${c.code} limit to ${c.maxClaims + 5}!`);
@@ -5256,7 +5219,7 @@ function MainApp() {
                               >
                                 ➕ +5 Claims
                               </button>
-                              <button type="button"
+                              <button
                                 onClick={async () => {
                                   await editProduct(c.id, { title: '[]' });
                                   triggerVisualNotification("alert", "Notice", `Reset claims for ${c.code}!`);
@@ -5265,7 +5228,7 @@ function MainApp() {
                               >
                                 🔄 Reset Claims
                               </button>
-                              <button type="button"
+                              <button
                                 onClick={async () => {
                                   if (confirm(`Delete redemption code ${c.code}?`)) {
                                     deleteProduct(c.id);
@@ -5288,7 +5251,7 @@ function MainApp() {
               <div className="mx-4 mb-5 space-y-4">
                 <div className="flex justify-between items-center px-1">
                   <h3 className="text-white/80 font-bold uppercase text-sm tracking-wider">Pending Requests</h3>
-                  <button type="button" 
+                  <button 
                     onClick={() => window.dispatchEvent(new Event('storage')) || window.location.reload()} 
                     className="bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-full text-xs font-bold border border-indigo-500/30 hover:bg-indigo-500/40 active:scale-95 transition-all"
                   >
@@ -5482,13 +5445,13 @@ function MainApp() {
                     </div>
                     
                     <div className="flex flex-wrap gap-2 mt-2">
-                      <button type="button"
+                      <button
                         onClick={() => approveTransaction(tx.id)}
                         className="flex-1 min-w-[100px] bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm shadow-sm"
                       >
                         <Check className="w-4 h-4" /> Approve
                       </button>
-                      <button type="button"
+                      <button
                         onClick={() => rejectTransaction(tx.id)}
                         className="flex-1 min-w-[100px] bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform text-sm shadow-sm"
                       >
@@ -5497,7 +5460,7 @@ function MainApp() {
 
                       {/* CS Chat button on Withdrawal & Deposit cards */}
                       {tx.type === "withdrawal" && (
-                        <button type="button"
+                        <button
                           onClick={() => {
                             setAdminChatUserContext(tx.userId);
                             setIsChatOpen(true);
@@ -5508,7 +5471,7 @@ function MainApp() {
                         </button>
                       )}
                       {tx.type === "deposit" && (
-                        <button type="button"
+                        <button
                           onClick={() => {
                             setAdminChatUserContext(tx.userId);
                             setIsChatOpen(true);
@@ -5521,7 +5484,7 @@ function MainApp() {
                       )}
 
                       {tx.type === "deposit" && (
-                        <button type="button"
+                        <button
                           onClick={() => setSelectedReceiptTx(tx)}
                           className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
                         >
@@ -5529,14 +5492,14 @@ function MainApp() {
                         </button>
                       )}
 
-                      <button type="button"
+                      <button
                         onClick={() => shareTxToTelegram(tx, users)}
                         className="w-full bg-[#0088cc] hover:bg-[#0077b3] text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform text-sm shadow-md"
                       >
                         <TelegramIcon className="w-4 h-4" /> Share Card on Telegram
                       </button>
 
-                      <button type="button"
+                      <button
                         onClick={() => {
                              if (window.confirm("⚠️ CONFIRM ACCOUNT DISABLE\n\nAre you sure you want to REJECT this transaction and DISABLE this user account?\n\nThis action will block the user from logging in.")) {
                                rejectTransaction(tx.id);
@@ -5657,14 +5620,14 @@ function MainApp() {
 
                           <div className="flex gap-2 mt-2">
                             {tx.type === "deposit" && (
-                              <button type="button"
+                              <button
                                 onClick={() => setSelectedReceiptTx(tx)}
                                 className="flex-1 bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 font-bold py-1.5 px-3 rounded-lg border border-emerald-500/40 flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs"
                               >
                                 <Printer className="w-3.5 h-3.5" /> Print Receipt
                               </button>
                             )}
-                            <button type="button"
+                            <button
                               onClick={() => shareTxToTelegram(tx, users)}
                               className="flex-1 bg-[#0088cc]/20 hover:bg-[#0088cc]/30 text-[#0088cc] font-bold py-1.5 px-3 rounded-lg border border-[#0088cc]/30 flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs"
                             >
@@ -5757,9 +5720,9 @@ function MainApp() {
               {adminSubTab === "transactions" && (
                 <div className="mx-4 mb-5 space-y-4">
                   <div className="flex justify-center gap-2 bg-white/10 p-1 rounded-lg backdrop-blur-sm mx-auto max-w-fit">
-                     <button type="button" onClick={() => setTxPeriod("all")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
-                     <button type="button" onClick={() => setTxPeriod("weekly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "weekly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Weekly</button>
-                     <button type="button" onClick={() => setTxPeriod("monthly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "monthly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Monthly</button>
+                     <button onClick={() => setTxPeriod("all")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
+                     <button onClick={() => setTxPeriod("weekly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "weekly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Weekly</button>
+                     <button onClick={() => setTxPeriod("monthly")} className={`px-4 py-1.5 rounded-md text-xs font-bold uppercase ${txPeriod === "monthly" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Monthly</button>
                   </div>
                   
                   {(() => {
@@ -5833,7 +5796,7 @@ function MainApp() {
                                           <div className="font-bold text-white text-[15px]">{typeof formatCurrency === 'function' ? formatCurrency(tx.amount) : tx.amount}</div>
                                           <div className="text-[10px] text-[#D8B4FE] font-mono tracking-wider">{users.find(u => u.id === tx.userId)?.phone || 'Unknown'}</div>
                                         </div>
-                                        <button type="button"
+                                        <button
                                           onClick={() => shareTxToTelegram(tx, users)}
                                           className="p-1.5 bg-[#0088cc]/20 hover:bg-[#0088cc]/40 text-[#0088cc] rounded-lg border border-[#0088cc]/30 transition-all flex items-center justify-center active:scale-95 shrink-0"
                                           title="Share Card on Telegram"
@@ -5858,10 +5821,10 @@ function MainApp() {
               {adminSubTab === "stats" && (
                 <div className="mx-4 mb-5 space-y-4">
                   <div className="flex justify-center gap-1 bg-white/10 p-1 rounded-lg backdrop-blur-sm mx-auto max-w-fit overflow-x-auto">
-                     <button type="button" onClick={() => setStatsPeriod("all")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
-                     <button type="button" onClick={() => setStatsPeriod("this_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "this_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>This Week</button>
-                     <button type="button" onClick={() => setStatsPeriod("last_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Week</button>
-                     <button type="button" onClick={() => setStatsPeriod("last_month")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_month" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Month</button>
+                     <button onClick={() => setStatsPeriod("all")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "all" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>All Time</button>
+                     <button onClick={() => setStatsPeriod("this_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "this_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>This Week</button>
+                     <button onClick={() => setStatsPeriod("last_week")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_week" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Week</button>
+                     <button onClick={() => setStatsPeriod("last_month")} className={`whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-bold uppercase ${statsPeriod === "last_month" ? "bg-[#7B2FFF] text-white" : "text-white/60 hover:text-white"}`}>Last Month</button>
                   </div>
                   
                   {(() => {
@@ -5932,22 +5895,13 @@ function MainApp() {
                     
                     const todayStart = new Date();
                     todayStart.setHours(0,0,0,0);
-                    const yesterdayStart = new Date(todayStart);
-                    yesterdayStart.setDate(yesterdayStart.getDate() - 1);
-
                     const todayDepApproved = transactions.filter(t => t.type === "deposit" && t.status === "approved" && new Date(t.date).getTime() >= todayStart.getTime());
                     const todayDepTotal = todayDepApproved.reduce((sum, t) => sum + t.amount, 0);
                     const todayDepCount = todayDepApproved.length;
-
-                    const todayWithRequested = transactions.filter(t => t.type === "withdrawal" && new Date(t.date).getTime() >= todayStart.getTime());
-                    const todayWithTotal = todayWithRequested.reduce((sum, t) => sum + (t.amount * 0.88), 0);
-                    const todayWithCount = todayWithRequested.length;
-
-                    const yesterdayWithRequested = transactions.filter(t => t.type === "withdrawal" && new Date(t.date).getTime() >= yesterdayStart.getTime() && new Date(t.date).getTime() < todayStart.getTime());
-                    const yesterdayWithTotal = yesterdayWithRequested.reduce((sum, t) => sum + (t.amount * 0.88), 0);
-                    const yesterdayWithCount = yesterdayWithRequested.length;
-
-                    const withTotalNet = withTx.reduce((sum, t) => sum + (t.amount * 0.88), 0);
+                    
+                    const todayWithApproved = transactions.filter(t => t.type === "withdrawal" && t.status === "approved" && new Date(t.date).getTime() >= todayStart.getTime());
+                    const todayWithTotal = todayWithApproved.reduce((sum, t) => sum + t.amount, 0);
+                    const todayWithCount = todayWithApproved.length;
 
                     // Commissions
                     const commTotal = filteredComm.reduce((sum, c) => sum + c.amount, 0);
@@ -5988,14 +5942,11 @@ function MainApp() {
                         <StatCard title="Deposits Count" value={depTx.length} />
                         <StatCard title="Deposits Total" value={typeof formatCurrency === 'function' ? formatCurrency(depTotal) : `₦${Number(depTotal || 0).toLocaleString()}`} subtitle="Approved & Pending" />
                         
-                        <StatCard title="Today's Withdrawals" value={todayWithCount} subtitle="Requested Today" />
-                        <StatCard title="Today's With Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayWithTotal) : `₦${Number(todayWithTotal || 0).toLocaleString()}`} subtitle="Net (-12%)" />
-
-                        <StatCard title="Yest. Withdrawals" value={yesterdayWithCount} subtitle="Requested Yest." />
-                        <StatCard title="Yest. With Total" value={typeof formatCurrency === 'function' ? formatCurrency(yesterdayWithTotal) : `₦${Number(yesterdayWithTotal || 0).toLocaleString()}`} subtitle="Net (-12%)" />
+                        <StatCard title="Today's Withdrawals" value={todayWithCount} subtitle="Approved Today" />
+                        <StatCard title="Today's With Total" value={typeof formatCurrency === 'function' ? formatCurrency(todayWithTotal) : `₦${Number(todayWithTotal || 0).toLocaleString()}`} subtitle="Approved Today" />
 
                         <StatCard title="Withdrawals Count" value={withTx.length} />
-                        <StatCard title="Withdrawals Total" value={typeof formatCurrency === 'function' ? formatCurrency(withTotalNet) : `₦${Number(withTotalNet || 0).toLocaleString()}`} subtitle="Net (-12%)" />
+                        <StatCard title="Withdrawals Total" value={typeof formatCurrency === 'function' ? formatCurrency(withTotal) : `₦${Number(withTotal || 0).toLocaleString()}`} subtitle="Approved & Pending" />
                         
                         <StatCard title="Total Investment" value={typeof formatCurrency === 'function' ? formatCurrency(invTotal) : `₦${Number(invTotal || 0).toLocaleString()}`} />
                         <StatCard title="Pending Tx" value={pendingTx.length} />
@@ -6158,31 +6109,25 @@ function MainApp() {
               <h3 className="text-[20px] font-bold text-gray-900 mb-2 text-center">Accept Profit With Joy!</h3>
               <p className="text-[15px] text-gray-600 text-center mb-2 leading-relaxed">Your profit is ready to be collected.</p>
               <div className="text-[28px] font-bold text-[#7B2FFF] mb-6">₦{Math.max(0, Number(stagedPayoutAmount || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
-              <button type="button" 
+              <button 
                 onClick={async () => {
-                  if ((window as any).isCollectingProfit) return;
-                  (window as any).isCollectingProfit = true;
-                  try {
-                    if (stagedInvId) {
-                      // Instantly collect
-                      const res = await batchCollectEarnings([stagedInvId]);
-                      if (res && res.success) {
-                         setSuccessAnimType("general");
-                         setSuccessAnimTitle("Added to balance successful");
-                         setSuccessAnimMessage("Accrued profit collected successfully into your balance.");
-                         setSuccessAnimAmount(res.amount || 0);
-                         setActiveModal("successAnimated");
-                         setShowConfetti(true);
-                         setTimeout(() => setShowConfetti(false), 5000);
-                      } else {
-                         setActiveModal(null);
-                         addNotification("Error", "Could not collect profit. Please try again.", "error");
-                      }
+                  if (stagedInvId) {
+                    // Instantly collect
+                    const res = await batchCollectEarnings([stagedInvId]);
+                    if (res && res.success) {
+                       setSuccessAnimType("general");
+                       setSuccessAnimTitle("Added to balance successful");
+                       setSuccessAnimMessage("Accrued profit collected successfully into your balance.");
+                       setSuccessAnimAmount(res.amount || 0);
+                       setActiveModal("successAnimated");
+                       setShowConfetti(true);
+                       setTimeout(() => setShowConfetti(false), 5000);
                     } else {
-                      setActiveModal(null);
+                       setActiveModal(null);
+                       addNotification("Error", "Could not collect profit. Please try again.", "error");
                     }
-                  } finally {
-                    (window as any).isCollectingProfit = false;
+                  } else {
+                    setActiveModal(null);
                   }
                 }} 
                 className="w-full h-12 rounded-full bg-gradient-to-r from-[#7B2FFF] to-[#5B5FEF] text-white font-bold tracking-wide active:scale-95 transition-transform shadow-[0_4px_12px_rgba(123,47,255,0.3)]"
@@ -6210,7 +6155,7 @@ function MainApp() {
                 </div>
                 <h3 className="text-[20px] font-bold text-gray-900 mb-2 text-center">{notificationData.title}</h3>
                 <p className="text-[15px] text-gray-600 text-center mb-6 leading-relaxed">{notificationData.subtitle}</p>
-                <button type="button" onClick={() => setShowVisualNotification(false)} className="w-full h-12 rounded-full bg-gray-900 text-white font-bold tracking-wide active:scale-95 transition-transform">Okay</button>
+                <button onClick={() => setShowVisualNotification(false)} className="w-full h-12 rounded-full bg-gray-900 text-white font-bold tracking-wide active:scale-95 transition-transform">Okay</button>
               </div>
              ) : notificationData.type === 'purchase_success' ? (
               <div 
@@ -6252,7 +6197,7 @@ function MainApp() {
                   {notificationData.subtitle || "Congratulations on investing in your future with EQ Global! 🌟 Your smart decision today powers your steady daily passive earnings. Keep building your investment portfolio to unlock higher VIP tiers and maximize your financial returns! 🚀"}
                 </div>
                 
-                <button type="button" 
+                <button 
                    onClick={() => {
                      setShowVisualNotification(false);
                      setActiveModal(null);
@@ -6278,7 +6223,7 @@ function MainApp() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#B20F24]/80 via-transparent to-black/30 pointer-events-none" />
                 
-                <button type="button" 
+                <button 
                   onClick={() => setShowVisualNotification(false)}
                   className="absolute top-4 right-4 bg-black/40 hover:bg-[#B20F24] text-white rounded-full w-8 h-8 flex items-center justify-center backdrop-blur transition-colors"
                   style={{ zIndex: 10 }}
@@ -6294,14 +6239,14 @@ function MainApp() {
                       {notificationData.subtitle}
                     </p>
                   </div>
-                  <div>
-                    <button type="button" 
+                  {notificationData.type !== 'alert' && (
+                    <button 
                       onClick={() => setShowVisualNotification(false)}
                       className="w-full bg-[#EC4899] hover:bg-[#D946EF] text-white py-3 rounded-full font-bold active:scale-95 transition-transform shadow-lg z-20"
                     >
                       OK
                     </button>
-                  </div>
+                  )}
                 
                 </div>
               </div>
@@ -6313,7 +6258,7 @@ function MainApp() {
           <div className="absolute inset-0 z-[60] flex flex-col bg-gradient-to-b from-[#6A00F4] to-[#0A0A0A] overflow-y-auto pb-safe">
             {/* Header / Back button */}
             <div className="flex items-center justify-center relative h-14 pt-safe shrink-0 px-4 mt-2">
-              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10 bg-white/10 rounded-full hover:bg-white/20">
+              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10 bg-white/10 rounded-full hover:bg-white/20">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h1 className="font-sans font-bold text-[20px] text-white uppercase tracking-[1px]">Prize Draw</h1>
@@ -6326,7 +6271,7 @@ function MainApp() {
               
               <div className="grid grid-cols-3 gap-3 w-full max-w-[342px] mx-auto mb-10">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <button type="button" 
+                  <button 
                     key={i}
                     onClick={() => {
                        if (prizeDrawOpportunities.length === 0) {
@@ -6465,7 +6410,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe">
-              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
+              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold z-0 tracking-wide">Invite</h2>
@@ -6494,7 +6439,7 @@ function MainApp() {
 
                 {/* Copy Icon Area */}
                 <div className="mt-8 flex flex-col items-center">
-                  <button type="button" 
+                  <button 
                     onClick={() => {
                       if (currentUser?.referralCode) {
                         navigator.clipboard.writeText(currentUser.referralCode);
@@ -6515,7 +6460,7 @@ function MainApp() {
                 <span className="flex-1 text-white/90 text-sm font-medium truncate mr-3">
                   {referralLink}
                 </span>
-                <button type="button" 
+                <button 
                   onClick={() => {
                     navigator.clipboard.writeText(referralLink);
                     setCopiedLink(true);
@@ -6529,7 +6474,7 @@ function MainApp() {
 
               {/* Primary Actions */}
               <div className="w-full max-w-[340px] flex flex-col gap-3 mt-auto">
-                <button type="button" 
+                <button 
                   onClick={() => {
                     navigator.clipboard.writeText(referralLink);
                     setToastMessage("Link copied to clipboard!");
@@ -6539,7 +6484,7 @@ function MainApp() {
                 >
                   Copy link
                 </button>
-                <button type="button" 
+                <button 
                   onClick={() => {
                                         if (navigator.share) {
                       navigator.share({
@@ -6586,7 +6531,7 @@ function MainApp() {
               </div>
 
               {/* Close Button */}
-              <button type="button" 
+              <button 
                 onClick={() => setActiveModal(null)}
                 className="absolute top-1 right-1 p-3 text-white/90 hover:text-white transition-colors z-20 active:scale-95"
                 aria-label="Close redemption code modal"
@@ -6642,7 +6587,7 @@ function MainApp() {
                         }
                       }}
                     />
-                    <button type="button" 
+                    <button 
                       onClick={() => setIsScanningQR(false)} 
                       className="absolute top-2 right-2 bg-black/50 text-white p-1 rounded-full text-xs"
                     >
@@ -6660,7 +6605,7 @@ function MainApp() {
                       aria-label="Redemption code input"
                       maxLength={20}
                     />
-                    <button type="button"
+                    <button
                       onClick={() => setIsScanningQR(true)}
                       className="w-full h-10 bg-white/20 hover:bg-white/30 rounded-full font-bold text-white text-[14px] transition-all flex items-center justify-center gap-2"
                     >
@@ -6669,7 +6614,7 @@ function MainApp() {
                   </div>
                 )}
 
-                <button type="button"
+                <button
                   disabled={redemptionCode.trim().length < 3 || isProcessing}
                   onClick={async () => {
                     setIsProcessing(true);
@@ -6832,7 +6777,7 @@ function MainApp() {
               </div>
 
               <div className="px-4 pb-4 relative z-20">
-                <button type="button"
+                <button
                   onClick={() => {
                     setActiveModal(null);
                   }}
@@ -6861,7 +6806,7 @@ function MainApp() {
               </div>
 
               <div className="w-full px-6 pb-6">
-                <button type="button" 
+                <button 
                   onClick={() => setActiveModal(null)}
                   className="w-full bg-transparent text-[#7B2FFF] py-3 rounded-[12px] font-bold active:scale-95 transition-transform border-2 border-[#7B2FFF] text-[15px]"
                 >
@@ -6877,7 +6822,7 @@ function MainApp() {
             <div className="bg-[#1C0F3F] border border-white/10 rounded-[20px] w-full max-w-[320px] flex flex-col relative shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
               <div className="px-6 pt-6 pb-4 border-b border-white/10 flex justify-between items-center">
                 <h2 className="text-xl font-bold text-white tracking-wide">Customer Service</h2>
-                <button type="button"
+                <button
                   onClick={() => setActiveModal(null)}
                   className="text-white/50 hover:text-white transition-colors"
                 >
@@ -6934,7 +6879,7 @@ function MainApp() {
                       value={groupLink}
                       onChange={(e) => updateContactLinks(managerLink, e.target.value)}
                     />
-                    <button type="button" 
+                    <button 
                       onClick={() => {
                         triggerVisualNotification("alert", "Notice", "Contact links saved successfully!");
                         setActiveModal(null);
@@ -6953,7 +6898,7 @@ function MainApp() {
         {activeModal === "about" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
             <div className="bg-[#1A237E] border border-white/10 p-5 sm:p-6 rounded-[1.5rem] sm:rounded-[2rem] w-full relative shadow-2xl max-h-[92vh] flex flex-col">
-              <button type="button"
+              <button
                 onClick={() => setActiveModal(null)}
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
               >
@@ -7004,7 +6949,7 @@ function MainApp() {
                 </div>
               </div>
               <div className="mt-6">
-                <button type="button"
+                <button
                   onClick={() => setActiveModal(null)}
                   className="w-full bg-transparent text-[#FF3B30] py-3 rounded-[12px] font-bold active:scale-95 transition-transform border-2 border-[#FF3B30]/30 hover:border-[#FF3B30] text-[15px]"
                 >
@@ -7020,7 +6965,7 @@ function MainApp() {
             <div className="bg-[#1A237E] backdrop-blur-xl border border-white/20 rounded-[20px] w-full max-w-[360px] max-h-[85vh] my-auto flex flex-col relative shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
               <div className="w-full border-b border-white/10 py-4 px-6 flex justify-between items-center text-white shrink-0 bg-[#1A237E]">
                 <h3 className="font-bold text-[18px]">Confirm Purchase</h3>
-                <button type="button" onClick={() => setActiveModal(null)} className="text-white/60 hover:text-white p-1 flex items-center justify-center rounded-full bg-white/5">
+                <button onClick={() => setActiveModal(null)} className="text-white/60 hover:text-white p-1 flex items-center justify-center rounded-full bg-white/5">
                   <X size={18} />
                 </button>
               </div>
@@ -7057,7 +7002,7 @@ function MainApp() {
                 <div className="flex flex-col gap-2">
                   <span className="text-white/70 text-[14px]">Purchase Quantity (Quota)</span>
                   <div className="flex items-center gap-3">
-                    <button type="button" 
+                    <button 
                       onClick={() => setBuyingQuantity(String(Math.max(1, (Number(buyingQuantity) || 1) - 1)))}
                       className="w-10 h-10 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 active:scale-95 transition-all font-bold text-lg flex items-center justify-center shrink-0"
                     >
@@ -7084,7 +7029,7 @@ function MainApp() {
                          return equinorSelectedPlan.maxQuota > 0 ? Math.max(1, equinorSelectedPlan.maxQuota - userBoughtCount) : undefined;
                       })()}
                     />
-                    <button type="button" 
+                    <button 
                       onClick={() => {
                         const next = (Number(buyingQuantity) || 0) + 1;
                         const userBoughtCount = investments.filter(inv => inv.userId === currentUser?.id && (inv.planName || '').trim().toLowerCase() === (equinorSelectedPlan.name || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
@@ -7133,13 +7078,13 @@ function MainApp() {
                 </div>
               </div>
               <div className="w-full px-6 py-4 bg-[#121961] border-t border-white/10 flex gap-3 shrink-0">
-                <button type="button" 
+                <button 
                   onClick={() => setActiveModal(null)}
                   className="flex-1 py-3 rounded-full border border-white/20 text-white/80 hover:text-white font-semibold text-[15px] hover:bg-white/5 active:scale-95 transition-all"
                 >
                   Cancel
                 </button>
-                <button type="button" 
+                <button 
                   disabled={isProcessing}
                   onClick={async () => {
                     await handleInvest(
@@ -7174,7 +7119,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Setup</h2>
@@ -7216,7 +7161,7 @@ function MainApp() {
             
             {/* Primary Action Button */}
             <div className="px-5 pb-safe pb-8 z-10 pt-10">
-              <button type="button" 
+              <button 
                 onClick={() => {
                   logout();
                   setActiveModal(null);
@@ -7236,7 +7181,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Enter Mobile Number</h2>
@@ -7255,7 +7200,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button type="button"
+                <button
                   onClick={() => {
                     if (!setupPhoneValue) {
                       triggerVisualNotification("alert", "Notice", "Please enter a valid phone number.");
@@ -7281,7 +7226,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Set Login Password</h2>
@@ -7311,7 +7256,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button type="button"
+                <button
                   onClick={async () => {
                     if (currentUser?.password && setupOldPasswordValue !== currentUser.password) {
                       triggerVisualNotification("alert", "Notice", "Incorrect old password.");
@@ -7343,7 +7288,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Language</h2>
@@ -7380,7 +7325,7 @@ function MainApp() {
             
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
+              <button onClick={() => setActiveModal("setup")} className="absolute left-4 p-2 text-white/80 active:scale-95 transition-transform">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="flex-1 text-center text-white text-[17px] font-semibold tracking-wide">Set Balance Alert</h2>
@@ -7399,7 +7344,7 @@ function MainApp() {
               </div>
 
               <div className="pt-4">
-                <button type="button"
+                <button
                   onClick={() => {
                     const thresholdNum = Number(setupAlertThresholdValue);
                     if (isNaN(thresholdNum) || thresholdNum < 0) {
@@ -7431,7 +7376,7 @@ function MainApp() {
 
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10">
-              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
+              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-lg font-bold text-white w-full text-center pointer-events-none select-none">
@@ -7485,19 +7430,19 @@ function MainApp() {
                       fundingTab === 'all' ? 'translate-x-0' : fundingTab === 'deposit' ? 'translate-x-[calc(100%+4px)]' : 'translate-x-[calc(200%+8px)]'
                     }`}
                   />
-                  <button type="button" 
+                  <button 
                      onClick={() => setFundingTab('all')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'all' ? 'text-white' : 'text-white/60'}`}
                   >
                      All
                   </button>
-                  <button type="button" 
+                  <button 
                      onClick={() => setFundingTab('deposit')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'deposit' ? 'text-white' : 'text-white/60'}`}
                   >
                      Recharge
                   </button>
-                  <button type="button" 
+                  <button 
                      onClick={() => setFundingTab('withdrawal')}
                      className={`flex-1 flex justify-center items-center py-2 text-[14px] font-bold z-10 transition-colors cursor-pointer select-none ${fundingTab === 'withdrawal' ? 'text-white' : 'text-white/60'}`}
                   >
@@ -7597,13 +7542,13 @@ function MainApp() {
                             </div>
 
                             <div className="flex gap-2">
-                              <button type="button"
+                              <button
                                 onClick={() => setSelectedReceiptTx(t)}
                                 className="flex-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm"
                               >
                                 <Printer className="w-3.5 h-3.5" /> View / Print Receipt
                               </button>
-                              <button type="button"
+                              <button
                                 onClick={() => shareTxToTelegram(t, users)}
                                 className="bg-[#0088cc]/20 hover:bg-[#0088cc]/30 text-[#0088cc] border border-[#0088cc]/40 font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm"
                               >
@@ -7633,7 +7578,7 @@ function MainApp() {
                             </div>
                           </div>
                         )}
-                        {t.type === 'withdrawal' && t.status === 'approved' && (
+                        {t.type === 'withdrawal' && t.status === 'completed' && (
                           <div className="pt-2 border-t border-white/5">
                             <div className="flex justify-between items-center text-[10px] text-white/50 mb-2 font-medium px-1">
                               <span className="text-green-400">Submitted</span>
@@ -7660,7 +7605,7 @@ function MainApp() {
             
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between h-[48px] px-4 relative shrink-0 z-10 w-full">
-              <button type="button" 
+              <button 
                 onClick={() => setActiveModal(null)} 
                 className="w-[44px] h-[44px] flex items-center justify-center -ml-2 text-white active:opacity-70"
               >
@@ -7674,12 +7619,12 @@ function MainApp() {
 
             {/* Tab Switcher */}
             <div className="flex flex-row justify-evenly h-[48px] z-10 w-full mb-2">
-              <button type="button" onClick={() => setDepositMethod("ngn")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "ngn" && "opacity-50"}`}>
+              <button onClick={() => setDepositMethod("ngn")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "ngn" && "opacity-50"}`}>
                 <span className="text-white font-medium text-base">Money</span>
                 {depositMethod === "ngn" && <div className="absolute bottom-0 w-8 h-[2px] bg-[#7B2FF7]"></div>}
               </button>
               {adminUsdtAddress && (
-                 <button type="button" onClick={() => setDepositMethod("usdt")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "usdt" && "opacity-50"}`}>
+                 <button onClick={() => setDepositMethod("usdt")} className={`flex-1 flex flex-col items-center justify-center relative ${depositMethod !== "usdt" && "opacity-50"}`}>
                    <span className="text-white font-medium text-base">USDT</span>
                    {depositMethod === "usdt" && <div className="absolute bottom-0 w-8 h-[2px] bg-[#7B2FF7]"></div>}
                  </button>
@@ -7694,9 +7639,9 @@ function MainApp() {
                 <div className="flex justify-between items-center mb-4">
                   <div className="flex items-center gap-1">
                     <div className="w-6 h-6 rounded-full bg-[#7B2FF7]/10 flex items-center justify-center text-[#7B2FF7] font-bold text-xs pl-0.5">₦</div>
-                    <button type="button" 
+                    <button 
                       onClick={() => {
-                        setFundingTab("deposit");
+                        setFundingTab("recharge");
                         setActiveModal("fundingDetails");
                       }}
                       className="text-[#7B2FF7] text-sm font-medium"
@@ -7713,7 +7658,7 @@ function MainApp() {
                 {/* Amount Grid */}
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {[12000, 50000, 100000, 500000, 1000000, 2000000].map(amount => (
-                    <button type="button"
+                    <button
                       key={amount}
                       onClick={() => {
                         triggerHaptic();
@@ -7759,7 +7704,7 @@ function MainApp() {
                   </div>
                   <div className="bg-[#F5F5F5] rounded-xl p-3 flex items-center justify-between gap-2 border border-gray-200">
                     <span className="text-[#212121] text-[13px] font-mono font-medium truncate flex-1">{adminUsdtAddress}</span>
-                    <button type="button" 
+                    <button 
                       onClick={() => {
                         navigator.clipboard.writeText(adminUsdtAddress);
                         triggerVisualNotification("alert", "Notice", "Address copied!");
@@ -7796,7 +7741,7 @@ function MainApp() {
 
               {Number(depositAmount) >= 6000 ? (
                 depositMethod === "usdt" ? (
-                  <button type="button"
+                  <button
                     onClick={async () => {
                       if (isProcessing) return;
                       triggerHaptic();
@@ -7842,14 +7787,12 @@ function MainApp() {
                     className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-blue-600 text-white active:scale-95 transition-transform shadow-md shadow-blue-600/30"
                   >{isProcessing ? "Processing..." : "Confirm Payment"}</button>
                 ) : (
-                  <button type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
+                  <button
+                    onClick={() => {
                       triggerHaptic();
-                      setActiveModal("depositCheckout");
-                      setDepositCheckoutStep(1);
                       setDepositCheckoutTimer(1800);
+                      setDepositCheckoutAccountIndex(Math.floor(Math.random() * (systemDepositAccounts.length || 1)));
+                      setActiveModal("depositCheckout");
                     }}
                     className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] text-white active:opacity-80 transition-opacity"
                   >
@@ -7857,7 +7800,7 @@ function MainApp() {
                   </button>
                 )
               ) : (
-                <button type="button" disabled className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] opacity-50 text-white cursor-not-allowed">
+                <button disabled className="h-[48px] rounded-xl px-8 font-bold text-[15px] bg-[#7B2FF7] opacity-50 text-white cursor-not-allowed">
                   Payment
                 </button>
               )}
@@ -7869,7 +7812,7 @@ function MainApp() {
         {activeModal === "depositCheckout" && (
           <div className="absolute inset-0 z-50 flex flex-col bg-slate-50 overflow-y-auto pt-safe pb-safe pb-10">
             <div className="flex flex-row items-center justify-between h-[56px] px-4 shrink-0 bg-white border-b border-slate-200">
-              <button type="button" onClick={() => setActiveModal("deposit")} className="text-slate-900">
+              <button onClick={() => setActiveModal("deposit")} className="text-slate-900">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-slate-900 font-bold text-lg pointer-events-none">Transfer Required</h2>
@@ -7910,9 +7853,9 @@ function MainApp() {
               {(() => {
                 const effectiveAccounts = systemDepositAccounts.length > 0 ? systemDepositAccounts : [{
                   id: 'e4460ca9-bf6c-46f9-90d3-1c884d0341ae',
-                  bankName: 'PalmPay',
-                  accountName: 'Amagai Jibaniya',
-                  accountNumber: '8120124114'
+                  bankName: 'MONIE POINT',
+                  accountName: 'JIBANIYA AMAGAI',
+                  accountNumber: '6965412842'
                 }];
                 const currentAccount = effectiveAccounts[depositCheckoutAccountIndex % effectiveAccounts.length];
 
@@ -7940,7 +7883,7 @@ function MainApp() {
                           <div className="flex-1 bg-slate-50 rounded-xl border border-slate-200 p-3 flex items-center justify-between font-mono text-slate-900 font-bold text-lg tracking-wider shadow-inner">
                             {currentAccount?.accountNumber}
                           </div>
-                          <button type="button"
+                          <button
                             onClick={(e) => {
                               const btn = e.currentTarget;
                               navigator.clipboard.writeText(currentAccount?.accountNumber || "").catch(() => {});
@@ -7972,7 +7915,7 @@ function MainApp() {
                 </p>
               </div>
 
-              <button type="button"
+              <button
                 onClick={async () => {
                   if (isProcessing) return;
                   triggerHaptic();
@@ -8001,9 +7944,9 @@ function MainApp() {
                   await new Promise(r => setTimeout(r, stepTime));
                   const effectiveAccounts = systemDepositAccounts.length > 0 ? systemDepositAccounts : [{
                     id: 'e4460ca9-bf6c-46f9-90d3-1c884d0341ae',
-                    bankName: 'PalmPay',
-                    accountName: 'Amagai Jibaniya',
-                    accountNumber: '8120124114'
+                    bankName: 'MONIE POINT',
+                    accountName: 'JIBANIYA AMAGAI',
+                    accountNumber: '6965412842'
                   }];
                   const targetAccount = effectiveAccounts[depositCheckoutAccountIndex % effectiveAccounts.length];
                   const { success } = await requestDeposit(amt, finalReference, targetAccount, currentUser?.bankDetails);
@@ -8036,7 +7979,7 @@ function MainApp() {
             
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between h-[56px] relative shrink-0 z-10 w-full mb-4">
-              <button type="button" 
+              <button 
                 onClick={() => setActiveModal(null)} 
                 className="w-[44px] h-[44px] flex items-center justify-center -ml-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Go back"
@@ -8093,7 +8036,7 @@ function MainApp() {
             <div className="flex flex-col relative z-10 w-full mb-4">
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm font-medium text-white/80">Withdrawal amount</span>
-                <button type="button" 
+                <button 
                   role="button" 
                   aria-label="Go to Rules" 
                   onClick={() => setActiveModal("withdrawRules")}
@@ -8114,7 +8057,7 @@ function MainApp() {
                  />
               </div>
               <div className="mt-1">
-                <button type="button" 
+                <button 
                    role="button" 
                    onClick={() => {
                      triggerHaptic();
@@ -8130,7 +8073,7 @@ function MainApp() {
 
               <div className="flex justify-between items-center mb-4">
                  <span className="text-sm font-medium text-white/80">Total balance: {formatCurrency(currentUser?.balance || 0)}</span>
-                 <button type="button" 
+                 <button 
                    role="button" 
                    onClick={() => {
                      triggerHaptic();
@@ -8143,7 +8086,7 @@ function MainApp() {
                  </button>
               </div>
 
-              <button type="button"
+              <button
                 role="button"
                 className="w-full h-[48px] rounded-full bg-white/10 flex items-center justify-between px-5 active:opacity-70 transition-opacity"
                 onClick={() => {
@@ -8195,7 +8138,7 @@ function MainApp() {
             {/* Primary CTA */}
             <div className="shrink-0 mt-4 z-10 w-full relative">
               {currentUser?.bankDetails ? (
-                <button type="button"
+                <button
                   role="button"
                   onClick={handleWithdraw}
                   disabled={isProcessing || !withdrawAmount || Number(withdrawAmount) <= 0}
@@ -8204,7 +8147,7 @@ function MainApp() {
                   {isProcessing ? "Processing..." : "Withdraw"}
                 </button>
               ) : (
-                <button type="button"
+                <button
                   role="button"
                   onClick={() => {
                     setBankAccountNumber("");
@@ -8225,7 +8168,7 @@ function MainApp() {
         {activeModal === "withdrawRules" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
             <div className="bg-[#141a3a] border border-white/10 p-6 rounded-[2rem] w-full max-w-sm relative shadow-2xl flex flex-col">
-              <button type="button"
+              <button
                 onClick={() => setActiveModal("withdraw")}
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white/50 hover:text-white"
               >
@@ -8243,7 +8186,7 @@ function MainApp() {
               </div>
               
               <div className="mt-6 border-t border-white/10 pt-4">
-                <button type="button"
+                <button
                   onClick={() => setActiveModal("withdraw")}
                   className="w-full h-12 bg-gradient-to-r from-[#00D4FF] to-[#3B82F6] rounded-full text-white font-bold tracking-wide active:scale-95 transition-transform"
                 >
@@ -8262,7 +8205,7 @@ function MainApp() {
             </div>
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between px-4 h-[56px] relative shrink-0 pt-safe z-10 w-full">
-              <button type="button" 
+              <button 
                 onClick={() => setActiveModal(null)} 
                 className="p-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Go back"
@@ -8345,7 +8288,7 @@ function MainApp() {
             </div>
             {/* App Bar */}
             <div className="flex flex-row items-center justify-between px-4 h-[56px] relative shrink-0 pt-safe z-10 w-full">
-              <button type="button" 
+              <button 
                 onClick={() => setActiveModal(null)} 
                 className="p-2 text-white active:scale-95 transition-transform z-10"
                 aria-label="Back"
@@ -8408,7 +8351,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Add Deposit Account</h2>
-                <button type="button"
+                <button
                   onClick={() => setActiveModal(null)}
                   className="p-2 hover:bg-slate-100 rounded-full transition-colors"
                 >
@@ -8448,7 +8391,7 @@ function MainApp() {
                   />
                 </div>
                 
-                <button type="button"
+                <button
                   onClick={() => {
                     if (!newDepositAccountBank || !newDepositAccountName || !newDepositAccountNumber) return triggerVisualNotification("alert", "Notice", 'Please fill all fields');
                     addSystemDepositAccount({
@@ -8476,7 +8419,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Add New Product</h2>
-                <button type="button"
+                <button
                   onClick={() => setActiveModal(null)}
                   className="text-slate-400 hover:text-[#0A0E2E] p-2"
                 >
@@ -8791,7 +8734,8 @@ function MainApp() {
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1">If set, product disappears after this countdown finishes.</p>
                 </div>
-                <button type="submit"
+                <button
+                  type="submit"
                   className="w-full bg-gradient-to-r from-[#7B2FF7] to-[#00D4FF] text-white py-4 rounded-xl font-bold tracking-wider mt-4"
                 >
                   Create Product
@@ -8816,7 +8760,7 @@ function MainApp() {
             <div className="bg-white rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom flex flex-col max-h-[80%] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-[#0A0E2E]">Edit Product</h2>
-                <button type="button"
+                <button
                   onClick={() => {
                     setActiveModal(null);
                     setEditingProduct(null);
@@ -9132,7 +9076,8 @@ function MainApp() {
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1">If set, product disappears after this countdown finishes.</p>
                 </div>
-                <button type="submit"
+                <button
+                  type="submit"
                   className="w-full bg-gradient-to-r from-[#7B2FF7] to-[#00D4FF] text-white py-4 rounded-xl font-bold tracking-wider mt-4"
                 >
                   Update Product
@@ -9159,7 +9104,7 @@ function MainApp() {
 
             {/* Header */}
             <div className="flex items-center px-4 h-14 relative shrink-0 pt-safe z-10 border-b border-white/5">
-              <button type="button" onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/90 active:scale-95 transition-transform z-10">
+              <button onClick={() => setActiveModal(null)} className="absolute left-4 p-2 text-white/90 active:scale-95 transition-transform z-10">
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <h2 className="text-lg font-bold text-white w-full text-center">
@@ -9209,7 +9154,7 @@ function MainApp() {
                   </div>
 
                   <div className="pt-8 mt-auto">
-                    <button type="button"
+                    <button
                       onClick={() => {
                         setBankAccountNumber("");
                         setBankAccountName("");
@@ -9266,7 +9211,7 @@ function MainApp() {
                   </div>
 
                   <div className="pt-8">
-                    <button type="button"
+                    <button
                       onClick={async () => {
                         if (!bankAccountName || !bankAccountNumber || !selectedBankCode) {
                           triggerVisualNotification("alert", "Notice", "Please fill out all fields.");
@@ -9324,7 +9269,7 @@ function MainApp() {
                   {announcement}
                 </p>
                 
-                <button type="button" 
+                <button 
                   onClick={() => setActiveModal(null)}
                   className="w-full py-4 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-bold text-[16px] shadow-[0_4px_12px_rgba(245,158,11,0.4)] active:scale-95 transition-transform"
                 >
@@ -9359,7 +9304,7 @@ function MainApp() {
                   </div>
                 </div>
                 
-                <button type="button" 
+                <button 
                   onClick={() => setActiveModal(null)}
                   className="w-full py-4 rounded-xl bg-gradient-to-r from-[#7B2FFF] to-[#00D4FF] text-white font-bold text-[16px] shadow-[0_4px_12px_rgba(123,47,255,0.4)] active:scale-95 transition-transform"
                 >
@@ -9433,13 +9378,13 @@ function MainApp() {
                 </div>
                 
                 <div className="flex gap-3 w-full">
-                  <button type="button" 
+                  <button 
                     onClick={() => setShowWithdrawConfirm(false)}
                     className="flex-1 py-3.5 rounded-xl border-2 border-slate-200 text-slate-600 font-bold active:scale-95 transition-transform"
                   >
                     Cancel
                   </button>
-                  <button type="button" 
+                  <button 
                     onClick={executeWithdrawal}
                     className="flex-1 py-3.5 rounded-xl bg-[#7B2FF7] text-white font-bold shadow-lg shadow-[#7B2FF7]/30 active:scale-95 transition-transform"
                   >
@@ -9564,12 +9509,7 @@ function MainApp() {
                 initial={{ y: 10, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 1 }}
-                onClick={() => {
-                  setActiveModal(null);
-                  if (successAnimType === "deposit" || successAnimType === "withdraw") {
-                    setActiveTab("mine");
-                  }
-                }}
+                onClick={() => setActiveModal(null)}
                 className="w-full py-4 rounded-2xl text-white font-black uppercase tracking-wider active:scale-95 transition-transform z-10 relative shadow-lg text-[15px]"
                 style={{ background: `linear-gradient(to right, ${gradientStart}, ${gradientEnd})`, boxShadow: `0 10px 25px -5px rgba(${rgbColor},0.4)` }}
               >
@@ -9644,7 +9584,7 @@ function MainApp() {
                 <h4 className="font-bold text-sm tracking-wide">{notif.title}</h4>
                 <p className="text-white/90 text-xs mt-0.5 leading-relaxed">{notif.message}</p>
               </div>
-              <button type="button" onClick={() => setNotifications(prev => prev.filter(n => n.id !== notif.id))} className="shrink-0 text-white/70 hover:text-white active:scale-95 transition-all">
+              <button onClick={() => setNotifications(prev => prev.filter(n => n.id !== notif.id))} className="shrink-0 text-white/70 hover:text-white active:scale-95 transition-all">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
               </button>
             </motion.div>
@@ -9654,7 +9594,7 @@ function MainApp() {
 
       {/* Support Chat Floating Button */}
       {currentUser && !isChatOpen && showInAppCS && (
-        <button type="button"
+        <button
           onClick={() => setIsChatOpen(true)}
           className="absolute bottom-24 right-4 w-14 h-14 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full shadow-lg flex items-center justify-center z-40 transform transition hover:scale-105 active:scale-95"
         >
@@ -9698,7 +9638,7 @@ function MainApp() {
                   </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setIsChatOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors">
+              <button onClick={() => setIsChatOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -9947,7 +9887,7 @@ function MainApp() {
                     })}
                   </select>
                   {adminChatUserContext && (
-                    <button type="button" 
+                    <button 
                       onClick={() => setAdminChatUserContext(null)}
                       className="w-full px-3 py-2 bg-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-300"
                     >
@@ -10003,7 +9943,7 @@ function MainApp() {
                   className="flex-1 h-[48px] bg-slate-100/80 border border-slate-200 rounded-[24px] px-5 text-[14px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/50 focus:border-[#7B2FFF] transition-all"
                   placeholder="Type a message..."
                 />
-                <button type="button"
+                <button
                   onClick={() => {
                     if (chatInput.trim()) {
                       if (currentUser?.role === 'admin' && !adminChatUserContext) return triggerVisualNotification("alert", "Notice", "Select a user to reply to!");
@@ -10051,7 +9991,7 @@ function MainApp() {
                     <Printer className="w-5 h-5 text-emerald-400" />
                     <span className="font-bold text-sm tracking-wide">Official Deposit Receipt</span>
                   </div>
-                  <button type="button"
+                  <button
                     onClick={() => setSelectedReceiptTx(null)}
                     className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
                   >
@@ -10168,13 +10108,13 @@ function MainApp() {
 
                 {/* Modal Footer Controls (No Print) */}
                 <div className="no-print bg-slate-100 p-4 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
-                  <button type="button"
+                  <button
                     onClick={() => window.print()}
                     className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-sm shadow-md"
                   >
                     <Printer className="w-4 h-4" /> Print / Save PDF Receipt
                   </button>
-                  <button type="button"
+                  <button
                     onClick={() => shareTxToTelegram(selectedReceiptTx, users)}
                     className="flex-1 bg-[#0088cc] hover:bg-[#0077b3] text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-sm shadow-md"
                   >
@@ -10205,7 +10145,7 @@ function MainApp() {
               alt="Full screen preview" 
               className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" 
             />
-            <button type="button" 
+            <button 
               onClick={() => setViewImage(null)}
               className="absolute top-6 right-6 w-10 h-10 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white transition-colors"
             >
@@ -10282,7 +10222,7 @@ function TabItem({
   onClick?: () => void;
 }) {
   return (
-    <button type="button"
+    <button
       onClick={onClick}
       className={`relative flex flex-col items-center gap-1 transition-colors ${active ? "text-[#7B61FF]" : "text-[#999999]"}`}
     >

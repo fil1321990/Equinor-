@@ -139,8 +139,6 @@ export interface Transaction {
     accountNumber?: string;
     accountName?: string;
     reference?: string;
-    systemBankDetails?: any;
-    userBankDetails?: any;
   };
 }
 
@@ -267,7 +265,7 @@ interface AppState {
 }
 
 interface AppContextType extends AppState {
-  login: (email: string, password?: string) => Promise<{success: boolean, mustChangePassword?: boolean, user?: any, message?: string}>;
+  login: (email: string, password?: string) => void;
   logout: () => void;
   sendChatMessage: (text: string, toUserId?: string) => void;
   requestDeposit: (amount: number, reference: string, systemBankDetails?: any, userBankDetails?: any) => Promise<{success: boolean, error?: string}>;
@@ -299,7 +297,6 @@ interface AppContextType extends AppState {
   enableUser: (userId: string) => void;
   restrictUserWithdrawals: (userId: string, restricted: boolean) => void;
   collectEarnings: (investmentId: string, suppressAlert?: boolean) => Promise<{ success: boolean; amount?: number; message?: string }>;
-  batchCollectEarnings: (investmentIds: string[]) => Promise<{ success: boolean; amount?: number; message?: string }>;
   updateBankDetails: (details: BankDetails) => Promise<boolean>;
   updateAvatar: (avatarBase64: string) => Promise<void>;
   updatePhone: (phone: string) => Promise<void>;
@@ -309,9 +306,9 @@ interface AppContextType extends AppState {
   adminUpdateUserBalance: (userId: string, delta: number) => Promise<void>;
   adminUpdateUserVipLevel: (userId: string, newVipLevel: number) => Promise<void>;
   adminDeleteInvestment: (investmentId: string) => Promise<void>;
-  addProduct: (product: Omit<Product, "id">) => Promise<boolean>;
-  editProduct: (id: string, product: Partial<Product>) => Promise<boolean>;
-  deleteProduct: (id: string) => Promise<boolean>;
+  addProduct: (product: Omit<Product, "id">) => void;
+  editProduct: (id: string, product: Partial<Product>) => void;
+  deleteProduct: (id: string) => void;
   refreshProducts: () => Promise<Product[] | null>;
   upgradeVip: () => void;
   addBalance: (amount: number, source?: string, refId?: string) => Promise<void> | void;
@@ -802,14 +799,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const editProduct = async (id: string, product: Partial<Product>) => {
     const { error } = await supabase.from('products').update(product).eq('id', id);
-    if (error) { console.error("Edit product error:", error); alert("Failed to save product: " + error.message); return false; }
+    if (error) { console.error("Edit product error:", error); alert("Failed to save product: " + error.message); }
     if (!error) {
       setProducts((prev) =>
         prev.map((p) => (p.id === id ? { ...p, ...product } : p))
       );
-      return true;
     }
-    return false;
   };
 
   const deleteProduct = async (id: string) => {
@@ -817,11 +812,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     if (error) console.error("Edit product error:", error);
     if (!error) {
       setProducts((prev) => prev.filter((p) => p.id !== id));
-      return true;
     } else {
       console.error("Delete error:", error);
       alert("Failed to delete product: " + error.message);
-      return false;
     }
   };
 
@@ -1180,7 +1173,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         const globalQuota = product.globalQuota || 0;
         const soldCount = product.sold_count || 0;
         if (userQuota > 0) {
-          const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && (inv.planName || '').trim().toLowerCase() === (planName || '').trim().toLowerCase()).reduce((sum, inv) => sum + (inv.quantity || 1), 0);
+          const userBoughtCount = investments.filter(inv => inv.userId === currentUser.id && (inv.planName || '').trim().toLowerCase() === (planName || '').trim().toLowerCase() && inv.status !== 'expired').reduce((sum, inv) => sum + (inv.quantity || 1), 0);
           if (userBoughtCount + (quantity || 1) > userQuota) {
             alert(`You have reached the maximum purchase limit of ${userQuota} for this product`);
             return;
@@ -1335,13 +1328,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               type: "product_activation"
             };
             await supabase.from('commissions').insert(comm);
-            
-            await supabase.from('incomeRecords').insert({
-              userId: referrerLoc.id,
-              amount: commissionAmount,
-              planName: `Product Activation L${levelNum}`,
-              date: comm.date
-            });
           }
 
           currentBuyer = referrerLoc;
@@ -1602,9 +1588,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         const msInCycle = msInADay * tPlusDays;
         const currentElapsedMs = Math.max(0, now.getTime() - lastCollected.getTime());
         
-        const toleranceMs = 60000; // 1 minute tolerance for network/clock skew
         // Atomic Date Validation: Verifying collection timestamp falls strictly on a new cycle
-        const isCycleComplete = currentElapsedMs >= (msInCycle - toleranceMs) || now.getTime() >= (endDate.getTime() - toleranceMs);
+        const isCycleComplete = currentElapsedMs >= msInCycle || now.getTime() >= endDate.getTime();
         if (!isCycleComplete) continue;
 
         // Direct Pre-Insert Auditing: Query incomeRecords directly on Supabase before committing
@@ -1622,7 +1607,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           continue;
         }
 
-        const timeToCollectMs = Math.min(msInCycle, endDate.getTime() - lastCollected.getTime());
+        const timeToCollectMs = Math.min(Math.min(currentElapsedMs, msInCycle), endDate.getTime() - lastCollected.getTime());
         
         // Pass the actual local references if needed, but currentUser is available.
         // Also users/investments are passed for VIP team bonuses if applicable
@@ -2234,7 +2219,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         updateShowInAppCS,
         disableUser,
         enableUser,
-        restrictUserWithdrawals,
         batchCollectEarnings,
         collectEarnings,
         updateBankDetails,

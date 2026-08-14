@@ -1,5 +1,5 @@
 // Equinor PWA Service Worker for cross-browser mobile stability
-const CACHE_NAME = 'equinor-app-v2';
+const CACHE_NAME = 'equinor-app-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
