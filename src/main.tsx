@@ -6,6 +6,8 @@ import './index.css';
 import { supabase } from './supabase';
 import { ErrorBoundary } from './ErrorBoundary';
 
+// Trigger Netlify Rebuild to apply environment variables
+
 async function initApp() {
   try {
     const res = await supabase.rpc('query', { 

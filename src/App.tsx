@@ -1327,9 +1327,11 @@ function MainApp() {
     const interval = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(interval);
   }, []);
-  const [activeModal, setActiveModal] = useState<null | "deposit" | "withdraw" | "acceptJoy" | "bankDetails" | "about" | "convidar" | "levelUp" | "setup" | "setupPhone" | "setupPassword" | "setupAlertThreshold" | "addProduct" | "editProduct" | "fundingDetails" | "commissionRecord" | "incomeRecord" | "redemptionCode" | "redemptionReward" | "purchaseSuccess" | "contact" | "equinorConfirm" | "buyProduct" | "sysAnnouncement" | "download" | "addDepositAccount" | "depositCheckout" | "successAnimated" | "visualNotification">(
-    null,
-  );
+  const [activeModal, setActiveModal] = useState<null | "deposit" | "withdraw" | "acceptJoy" | "bankDetails" | "about" | "convidar" | "levelUp" | "setup" | "setupPhone" | "setupPassword" | "setupAlertThreshold" | "addProduct" | "editProduct" | "fundingDetails" | "commissionRecord" | "incomeRecord" | "redemptionCode" | "redemptionReward" | "purchaseSuccess" | "contact" | "equinorConfirm" | "buyProduct" | "sysAnnouncement" | "download" | "addDepositAccount" | "depositCheckout" | "successAnimated" | "visualNotification">(() => {
+    const saved = localStorage.getItem("activeModal");
+    if (saved === "depositCheckout" || saved === "deposit") return saved as any;
+    return null;
+  });
   
   type VisualNotificationType = 'purchase_success' | 'reward_unlocked' | 'you_won' | 'try_again' | 'insufficient_balance' | 'alert';
   const [showVisualNotification, setShowVisualNotification] = useState(false);
@@ -1467,7 +1469,7 @@ function MainApp() {
   const [showUserFilters, setShowUserFilters] = useState(false);
   const [txFilterStatus, setTxFilterStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [txFilterDate, setTxFilterDate] = useState<"all" | "today" | "week" | "month">("all");
-  const [depositAmount, setDepositAmount] = useState("");
+  const [depositAmount, setDepositAmount] = useState(() => localStorage.getItem("depositAmount") || "");
   const [depositMethod, setDepositMethod] = useState<"ngn" | "usdt">("ngn");
   const [depositReference, setDepositReference] = useState("");
   const [equinorInputAmount, setEquinorInputAmount] = useState("");
@@ -1550,15 +1552,38 @@ function MainApp() {
   const [newDepositAccountBank, setNewDepositAccountBank] = useState("Opay");
   const [newDepositAccountName, setNewDepositAccountName] = useState("");
   const [newDepositAccountNumber, setNewDepositAccountNumber] = useState("");
-  const [depositCheckoutTimer, setDepositCheckoutTimer] = useState(1800);
+  const [depositCheckoutTimer, setDepositCheckoutTimer] = useState(() => {
+    const saved = localStorage.getItem("depositCheckoutTimer");
+    return saved ? parseInt(saved) : 1800;
+  });
+
   useEffect(() => {
     if (depositCheckoutTimer > 0 && activeModal === "depositCheckout") {
       const timer = setTimeout(() => setDepositCheckoutTimer(t => t - 1), 1000);
       return () => clearTimeout(timer);
     }
   }, [depositCheckoutTimer, activeModal]);
-  const [depositCheckoutAccountIndex, setDepositCheckoutAccountIndex] = useState(0);
-  const [depositCheckoutStep, setDepositCheckoutStep] = useState<1|2|3>(1);
+  const [depositCheckoutAccountIndex, setDepositCheckoutAccountIndex] = useState(() => {
+    const saved = localStorage.getItem("depositCheckoutAccountIndex");
+    return saved ? parseInt(saved) : 0;
+  });
+  const [depositCheckoutStep, setDepositCheckoutStep] = useState<1|2|3>(() => {
+    const saved = localStorage.getItem("depositCheckoutStep");
+    return saved ? parseInt(saved) as 1|2|3 : 1;
+  });
+
+  useEffect(() => {
+    if (activeModal === "depositCheckout" || activeModal === "deposit") {
+      localStorage.setItem("activeModal", activeModal);
+    } else {
+      localStorage.removeItem("activeModal");
+    }
+    localStorage.setItem("depositAmount", depositAmount);
+    localStorage.setItem("depositCheckoutTimer", depositCheckoutTimer.toString());
+    localStorage.setItem("depositCheckoutAccountIndex", depositCheckoutAccountIndex.toString());
+    localStorage.setItem("depositCheckoutStep", depositCheckoutStep.toString());
+  }, [activeModal, depositAmount, depositCheckoutTimer, depositCheckoutAccountIndex, depositCheckoutStep]);
+
   const [isLoadingProductTypes, setIsLoadingProductTypes] = useState(false);
   const [isProcessingProduct, setIsProcessingProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
